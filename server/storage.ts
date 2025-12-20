@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { messages, files, type InsertMessage, type Message, type InsertFile, type File } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 export interface IStorage {
   getMessages(): Promise<Message[]>;
@@ -32,7 +32,7 @@ export class DatabaseStorage implements IStorage {
 
   async getFilesByIds(ids: number[]): Promise<File[]> {
     if (ids.length === 0) return [];
-    return await db.select().from(files).where(eq(files.id, ids[0])); // simplified for demo
+    return await db.select().from(files).where(inArray(files.id, ids));
   }
 }
 

@@ -29,24 +29,81 @@ export async function registerRoutes(
       // 1. Save User Message
       await storage.createMessage({ role: 'user', content: input.content, fileIds: input.fileIds || "" });
 
-      // 2. Call OpenAI with history
+      // 2. Build messages for AI, including file content
       const history = await storage.getMessages();
-      const messagesForAi = history.map(m => ({ 
-        role: m.role as 'user' | 'assistant' | 'system', 
-        content: m.content 
-      }));
+      const messagesForAi: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 
+      for (const m of history) {
+        let messageContent: OpenAI.Chat.ChatCompletionContentPart[] | string = m.content;
+
+        // If message has files, include them in the content
+        if (m.fileIds && m.fileIds.trim()) {
+          const fileIds = m.fileIds.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
+          
+          if (fileIds.length > 0) {
+            const attachedFiles = await storage.getFilesByIds(fileIds);
+            const contentParts: OpenAI.Chat.ChatCompletionContentPart[] = [
+              { type: 'text', text: m.content }
+            ];
+
+            // Add file contents to the message
+            for (const file of attachedFiles) {
+              if (file.mimeType.startsWith('image/')) {
+                // For images, include as base64 data URL
+                const mediaType = file.mimeType as 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+                contentParts.push({
+                  type: 'image_url',
+                  image_url: {
+                    url: `data:${file.mimeType};base64,${file.data}`
+                  }
+                });
+              } else if (file.mimeType.startsWith('text/')) {
+                // For text files, decode and include as text
+                try {
+                  const fileText = Buffer.from(file.data, 'base64').toString('utf-8');
+                  contentParts.push({
+                    type: 'text',
+                    text: `\n\n[File: ${file.filename}]\n${fileText}`
+                  });
+                } catch (err) {
+                  console.error(`Failed to decode text file ${file.filename}:`, err);
+                }
+              } else if (file.mimeType === 'application/json' || file.mimeType === 'application/pdf') {
+                // For JSON and other text-based formats, try to decode
+                try {
+                  const fileText = Buffer.from(file.data, 'base64').toString('utf-8');
+                  contentParts.push({
+                    type: 'text',
+                    text: `\n\n[File: ${file.filename}]\n${fileText}`
+                  });
+                } catch (err) {
+                  console.error(`Failed to decode file ${file.filename}:`, err);
+                }
+              }
+            }
+
+            messageContent = contentParts;
+          }
+        }
+
+        messagesForAi.push({
+          role: m.role as 'user' | 'assistant' | 'system',
+          content: messageContent
+        });
+      }
+
+      // 3. Call OpenAI with history and file content
       const completion = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
-            { role: "system", content: "You are a helpful AI assistant." },
+            { role: "system", content: "You are a helpful AI assistant that can analyze files and images. Provide clear, detailed analysis of any files shared with you." },
             ...messagesForAi
         ],
       });
 
       const aiContent = completion.choices[0].message.content || "I apologize, but I couldn't generate a response.";
 
-      // 3. Save Assistant Message
+      // 4. Save Assistant Message
       const aiMessage = await storage.createMessage({ role: 'assistant', content: aiContent, fileIds: "" });
 
       res.status(201).json(aiMessage);
@@ -105,7 +162,7 @@ export async function registerRoutes(
   // Seed welcome message if empty
   const existing = await storage.getMessages();
   if (existing.length === 0) {
-    await storage.createMessage({ role: 'assistant', content: "Hello! I'm your AI assistant. How can I help you today?", fileIds: "" });
+    await storage.createMessage({ role: 'assistant', content: "Hello! I'm your AI assistant. I can help you analyze files, images, and documents. Feel free to upload any files you'd like me to look at!", fileIds: "" });
   }
 
   return httpServer;
