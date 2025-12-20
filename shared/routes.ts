@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { messages } from './schema';
+import { messages, files } from './schema';
 
 export const errorSchemas = {
   internal: z.object({ message: z.string() }),
@@ -17,10 +17,32 @@ export const api = {
     create: {
       method: 'POST' as const,
       path: '/api/messages',
-      input: z.object({ content: z.string() }),
+      input: z.object({ 
+        content: z.string(),
+        fileIds: z.string().optional(),
+      }),
       responses: {
-        201: z.custom<typeof messages.$inferSelect>(), // Returns the assistant's response
+        201: z.custom<typeof messages.$inferSelect>(),
         500: errorSchemas.internal,
+      },
+    },
+  },
+  files: {
+    upload: {
+      method: 'POST' as const,
+      path: '/api/files',
+      responses: {
+        201: z.custom<typeof files.$inferSelect>(),
+        400: z.object({ message: z.string() }),
+        500: errorSchemas.internal,
+      },
+    },
+    get: {
+      method: 'GET' as const,
+      path: '/api/files/:id',
+      responses: {
+        200: z.custom<typeof files.$inferSelect>(),
+        404: z.object({ message: z.string() }),
       },
     },
   },

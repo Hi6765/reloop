@@ -1,16 +1,18 @@
 import { useState, useRef, useEffect } from "react";
-import { SendHorizontal, Loader2 } from "lucide-react";
+import { SendHorizontal, Loader2, Paperclip, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ChatInputProps {
-  onSend: (message: string) => void;
+  onSend: (message: string, files?: File[]) => void;
   isLoading: boolean;
   disabled?: boolean;
 }
 
 export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
   const [input, setInput] = useState("");
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const adjustHeight = () => {
     const textarea = textareaRef.current;
@@ -28,10 +30,10 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
     e?.preventDefault();
     if (!input.trim() || isLoading || disabled) return;
     
-    onSend(input);
+    onSend(input, selectedFiles.length > 0 ? selectedFiles : undefined);
     setInput("");
+    setSelectedFiles([]);
     
-    // Reset height
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -44,8 +46,38 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
     }
   };
 
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    setSelectedFiles(prev => [...prev, ...files]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const removeFile = (index: number) => {
+    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
   return (
-    <div className="relative w-full max-w-3xl mx-auto">
+    <div className="relative w-full max-w-3xl mx-auto space-y-2">
+      {/* File list */}
+      {selectedFiles.length > 0 && (
+        <div className="flex flex-wrap gap-2 px-2">
+          {selectedFiles.map((file, index) => (
+            <div key={index} className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-1 text-xs">
+              <Paperclip className="h-3 w-3" />
+              <span className="truncate max-w-[120px]">{file.name}</span>
+              <button
+                onClick={() => removeFile(index)}
+                className="hover:text-destructive transition-colors"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <form
         onSubmit={handleSubmit}
         className={cn(
@@ -55,6 +87,31 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
           disabled && "opacity-50 cursor-not-allowed"
         )}
       >
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isLoading || disabled}
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200",
+            "text-muted-foreground hover:text-foreground",
+            "hover:bg-muted hover:scale-105 active:scale-95",
+            "disabled:text-muted-foreground disabled:scale-100 disabled:cursor-not-allowed",
+            "ml-1"
+          )}
+          data-testid="button-attach-file"
+        >
+          <Paperclip className="h-5 w-5" />
+        </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          onChange={handleFileSelect}
+          className="hidden"
+          disabled={isLoading || disabled}
+        />
+
         <textarea
           ref={textareaRef}
           value={input}
@@ -64,6 +121,7 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
           disabled={isLoading || disabled}
           rows={1}
           className="flex-1 min-h-[44px] max-h-[120px] w-full resize-none bg-transparent px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
+          data-testid="input-message"
         />
         <button
           type="submit"
@@ -73,8 +131,9 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
             "bg-primary text-primary-foreground shadow-md",
             "hover:bg-primary/90 hover:scale-105 active:scale-95",
             "disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none disabled:scale-100 disabled:cursor-not-allowed",
-            "mb-1 mr-1" 
+            "mb-1 mr-1"
           )}
+          data-testid="button-send"
         >
           {isLoading ? (
             <Loader2 className="h-5 w-5 animate-spin" />

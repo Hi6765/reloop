@@ -10,19 +10,14 @@ export default function Home() {
   const { mutate: sendMessage, isPending } = useSendMessage();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages, isPending]);
 
-  const handleSend = (content: string) => {
-    // Optimistically add user message to UI? 
-    // For simplicity with this stack, we'll rely on the cache invalidation pattern 
-    // which is safer but might have a tiny delay. 
-    // But since the UI needs to feel fast, the useSendMessage hook handles the interaction.
-    sendMessage(content);
+  const handleSend = (content: string, files?: File[]) => {
+    sendMessage({ content, files });
   };
 
   if (isLoading) {
@@ -59,10 +54,8 @@ export default function Home() {
 
   return (
     <div className="flex h-screen w-full flex-col bg-background relative overflow-hidden font-sans">
-      {/* Subtle Background Pattern */}
       <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/5 via-background to-background pointer-events-none" />
 
-      {/* Header */}
       <header className="sticky top-0 z-10 w-full border-b border-border/40 bg-background/80 backdrop-blur-md">
         <div className="flex h-14 items-center justify-between px-4 md:px-6 max-w-3xl mx-auto">
           <div className="flex items-center gap-2">
@@ -77,7 +70,6 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Chat Area */}
       <main className="flex-1 overflow-y-auto z-0 px-2 sm:px-4">
         <div className="flex min-h-full flex-col py-6">
           {isEmpty ? (
@@ -92,7 +84,7 @@ export default function Home() {
               <div className="space-y-2 max-w-sm">
                 <h2 className="text-xl font-semibold tracking-tight">How can I help you today?</h2>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  I can help you write code, draft emails, analyze data, or just have a conversation.
+                  I can help you write code, draft emails, analyze data, or just have a conversation. You can also attach files!
                 </p>
               </div>
               
@@ -102,6 +94,7 @@ export default function Home() {
                     key={suggestion}
                     onClick={() => handleSend(suggestion)}
                     className="flex items-center justify-center rounded-xl border border-border/60 bg-card p-3 text-sm text-muted-foreground hover:border-primary/50 hover:bg-accent/50 hover:text-foreground transition-all duration-200"
+                    data-testid={`button-suggestion-${suggestion.toLowerCase().replace(/\s+/g, '-')}`}
                   >
                     {suggestion}
                   </button>
@@ -143,7 +136,6 @@ export default function Home() {
         </div>
       </main>
 
-      {/* Input Area */}
       <footer className="w-full bg-background/80 backdrop-blur-lg pb-6 pt-2 px-4 z-10">
         <div className="max-w-3xl mx-auto">
           <ChatInput 
