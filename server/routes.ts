@@ -40,24 +40,30 @@ export async function registerRoutes(
         if (m.fileIds && m.fileIds.trim()) {
           const fileIds = m.fileIds.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
           
+          console.log(`Processing message with fileIds: ${fileIds.join(',')}`);
+          
           if (fileIds.length > 0) {
             const attachedFiles = await storage.getFilesByIds(fileIds);
+            console.log(`Retrieved ${attachedFiles.length} files from database`);
+            
             const contentParts: OpenAI.Chat.ChatCompletionContentPart[] = [
               { type: 'text', text: m.content }
             ];
 
             // Add file contents to the message
             for (const file of attachedFiles) {
+              console.log(`Processing file: ${file.filename} (${file.mimeType})`);
+              
               if (file.mimeType.startsWith('image/')) {
                 // For images, include as base64 data URL
-                const mediaType = file.mimeType as 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
                 contentParts.push({
                   type: 'image_url',
                   image_url: {
                     url: `data:${file.mimeType};base64,${file.data}`
                   }
                 });
-              } else if (file.mimeType.startsWith('text/')) {
+                console.log(`Added image to message: ${file.filename}`);
+              } else if (file.mimeType.startsWith('text/') || file.mimeType === 'text/plain') {
                 // For text files, decode and include as text
                 try {
                   const fileText = Buffer.from(file.data, 'base64').toString('utf-8');
@@ -65,20 +71,32 @@ export async function registerRoutes(
                     type: 'text',
                     text: `\n\n[File: ${file.filename}]\n${fileText}`
                   });
+                  console.log(`Added text file to message: ${file.filename}`);
                 } catch (err) {
                   console.error(`Failed to decode text file ${file.filename}:`, err);
                 }
-              } else if (file.mimeType === 'application/json' || file.mimeType === 'application/pdf') {
-                // For JSON and other text-based formats, try to decode
+              } else if (file.mimeType === 'application/json' || file.mimeType === 'application/pdf' || file.mimeType.includes('document') || file.mimeType.includes('word')) {
+                // For JSON, PDF, Word docs, and other text-based formats, try to decode
                 try {
                   const fileText = Buffer.from(file.data, 'base64').toString('utf-8');
                   contentParts.push({
                     type: 'text',
-                    text: `\n\n[File: ${file.filename}]\n${fileText}`
+                    text: `\n\n[File: ${file.filename}]\nContent extracted from file:\n${fileText.substring(0, 5000)}`
                   });
+                  console.log(`Added document file to message: ${file.filename}`);
                 } catch (err) {
                   console.error(`Failed to decode file ${file.filename}:`, err);
+                  contentParts.push({
+                    type: 'text',
+                    text: `\n\n[File: ${file.filename}] - File type not directly readable, but AI can reference it`
+                  });
                 }
+              } else {
+                // Other file types - just mention them
+                contentParts.push({
+                  type: 'text',
+                  text: `\n\n[File attached: ${file.filename} (${file.mimeType})]`
+                });
               }
             }
 
@@ -93,6 +111,7 @@ export async function registerRoutes(
       }
 
       // 3. Call OpenAI with history and file content
+      console.log(`Sending ${messagesForAi.length} messages to OpenAI`);
       const completion = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
@@ -128,16 +147,23 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Missing required fields: filename, mimeType, data" });
       }
 
+      // Data should be base64 encoded - extract from data URL if needed
+      let base64Data = data;
+      if (data.includes(',')) {
+        base64Data = data.split(',')[1];
+      }
+
       // Data should be base64 encoded
-      const sizeInBytes = Buffer.byteLength(data, 'base64');
+      const sizeInBytes = Buffer.byteLength(base64Data, 'base64');
       
       const file = await storage.uploadFile({
         filename,
         mimeType,
         size: sizeInBytes,
-        data,
+        data: base64Data,
       });
 
+      console.log(`File uploaded: ${filename} (ID: ${file.id}, Size: ${sizeInBytes} bytes)`);
       res.status(201).json(file);
     } catch (err) {
       console.error('File upload error:', err);
