@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import OpenAI from "openai";
+import mammoth from "mammoth";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -141,16 +142,34 @@ export async function registerRoutes(
   // Upload file
   app.post(api.files.upload.path, async (req, res) => {
     try {
-      const { filename, mimeType, data } = req.body;
+      let { filename, mimeType, data } = req.body;
 
       if (!filename || !mimeType || !data) {
         return res.status(400).json({ message: "Missing required fields: filename, mimeType, data" });
       }
 
-      // Data should be base64 encoded - extract from data URL if needed
+      // Extract from data URL if needed
       let base64Data = data;
       if (data.includes(',')) {
         base64Data = data.split(',')[1];
+      }
+
+      // For Word documents, extract text content
+      if (filename.endsWith('.docx') || mimeType.includes('wordprocessingml') || mimeType.includes('word')) {
+        try {
+          console.log(`Extracting text from Word document: ${filename}`);
+          const buffer = Buffer.from(base64Data, 'base64');
+          const result = await mammoth.extractRawText({ buffer });
+          const extractedText = result.value;
+          
+          // Store the extracted text as a text file reference
+          base64Data = Buffer.from(extractedText).toString('base64');
+          mimeType = 'text/plain';
+          console.log(`Successfully extracted ${extractedText.length} characters from ${filename}`);
+        } catch (err) {
+          console.error(`Failed to extract text from ${filename}:`, err);
+          // Fall through to store as-is if extraction fails
+        }
       }
 
       // Data should be base64 encoded
