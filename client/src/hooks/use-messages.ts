@@ -28,7 +28,13 @@ export function useSendMessage() {
         for (const file of files) {
           const reader = new FileReader();
           const fileData = await new Promise<string>((resolve, reject) => {
-            reader.onload = () => resolve(reader.result as string);
+            reader.onload = () => {
+              const result = reader.result as string;
+              // Extract just the base64 part from data URL
+              // data:application/json;base64,<base64> -> <base64>
+              const base64Part = result.split(',')[1] || result;
+              resolve(base64Part);
+            };
             reader.onerror = reject;
             reader.readAsDataURL(file);
           });
@@ -38,7 +44,7 @@ export function useSendMessage() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               filename: file.name,
-              mimeType: file.type,
+              mimeType: file.type || 'application/octet-stream',
               data: fileData,
             }),
             credentials: "include",
@@ -47,6 +53,9 @@ export function useSendMessage() {
           if (res.ok) {
             const uploadedFile = await res.json();
             uploadedFileIds.push(uploadedFile.id);
+            console.log(`Uploaded file: ${file.name} with ID: ${uploadedFile.id}`);
+          } else {
+            console.error(`Failed to upload ${file.name}`);
           }
         }
         fileIds = uploadedFileIds.join(",");
