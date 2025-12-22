@@ -4,10 +4,58 @@ import { ChatInput } from "@/components/chat-input";
 import { MessageBubble } from "@/components/message-bubble";
 import { Bot, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useCreateConversation } from "@/hooks/use-messages";
 
-export default function Home() {
-  const { data: messages = [], isLoading, isError } = useMessages();
-  const { mutate: sendMessage, isPending } = useSendMessage();
+interface HomeProps {
+  conversationId: number | null;
+}
+
+export default function Home({ conversationId }: HomeProps) {
+  const { mutate: createConversation } = useCreateConversation();
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  // If no conversation selected, show empty state
+  if (!conversationId) {
+    return (
+      <div className="flex h-full w-full flex-col bg-background relative overflow-hidden font-sans">
+        <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/5 via-background to-background pointer-events-none" />
+
+        <header className="sticky top-0 z-10 w-full border-b border-border/40 bg-background/80 backdrop-blur-md">
+          <div className="flex h-14 items-center justify-between px-4 md:px-6 max-w-3xl mx-auto">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <h1 className="text-sm font-semibold tracking-tight">AI Assistant</h1>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto z-0 px-2 sm:px-4">
+          <div className="flex min-h-full flex-col py-6 items-center justify-center space-y-6 text-center p-8">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="relative flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-tr from-primary/20 to-secondary border border-primary/10 shadow-xl"
+            >
+              <Bot className="h-10 w-10 text-primary" />
+            </motion.div>
+            <div className="space-y-2 max-w-sm">
+              <h2 className="text-xl font-semibold tracking-tight">Select a conversation</h2>
+              <p className="text-sm text-muted-foreground">Click "New Chat" in the sidebar to start chatting with the AI assistant</p>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  return <ChatWindow conversationId={conversationId} />;
+}
+
+function ChatWindow({ conversationId }: { conversationId: number }) {
+  const { data: messages = [], isLoading, isError } = useMessages(conversationId);
+  const { mutate: sendMessage, isPending } = useSendMessage(conversationId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -22,12 +70,12 @@ export default function Home() {
 
   if (isLoading) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-background">
+      <div className="flex h-full w-full items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
             <Bot className="h-8 w-8 text-primary animate-pulse" />
           </div>
-          <p className="text-sm font-medium text-muted-foreground animate-pulse">Initializing chat...</p>
+          <p className="text-sm font-medium text-muted-foreground animate-pulse">Loading chat...</p>
         </div>
       </div>
     );
@@ -35,16 +83,10 @@ export default function Home() {
 
   if (isError) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-background p-4">
+      <div className="flex h-full w-full items-center justify-center bg-background p-4">
         <div className="max-w-md text-center space-y-4">
           <h2 className="text-xl font-bold text-destructive">Connection Error</h2>
           <p className="text-muted-foreground">Unable to load messages. Please check your connection and try again.</p>
-          <button 
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
-          >
-            Retry
-          </button>
         </div>
       </div>
     );
@@ -53,7 +95,7 @@ export default function Home() {
   const isEmpty = messages.length === 0;
 
   return (
-    <div className="flex h-screen w-full flex-col bg-background relative overflow-hidden font-sans">
+    <div className="flex h-full w-full flex-col bg-background relative overflow-hidden font-sans">
       <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/5 via-background to-background pointer-events-none" />
 
       <header className="sticky top-0 z-10 w-full border-b border-border/40 bg-background/80 backdrop-blur-md">
@@ -63,9 +105,6 @@ export default function Home() {
               <Sparkles className="h-4 w-4" />
             </div>
             <h1 className="text-sm font-semibold tracking-tight">AI Assistant</h1>
-          </div>
-          <div className="text-xs text-muted-foreground font-mono bg-muted/50 px-2 py-1 rounded">
-            v1.0.0
           </div>
         </div>
       </header>

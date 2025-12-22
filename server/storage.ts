@@ -1,9 +1,12 @@
 import { db } from "./db";
-import { messages, files, type InsertMessage, type Message, type InsertFile, type File } from "@shared/schema";
-import { eq, inArray } from "drizzle-orm";
+import { messages, files, conversations, type InsertMessage, type Message, type InsertFile, type File, type Conversation, type InsertConversation } from "@shared/schema";
+import { eq, inArray, desc } from "drizzle-orm";
 
 export interface IStorage {
-  getMessages(): Promise<Message[]>;
+  getConversations(): Promise<Conversation[]>;
+  createConversation(conversation: InsertConversation): Promise<Conversation>;
+  deleteConversation(id: number): Promise<void>;
+  getMessages(conversationId: number): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   uploadFile(file: InsertFile): Promise<File>;
   getFile(id: number): Promise<File | undefined>;
@@ -11,8 +14,24 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
-  async getMessages(): Promise<Message[]> {
-    return await db.select().from(messages).orderBy(messages.createdAt);
+  async getConversations(): Promise<Conversation[]> {
+    return await db.select().from(conversations).orderBy(desc(conversations.updatedAt));
+  }
+
+  async createConversation(conversation: InsertConversation): Promise<Conversation> {
+    const [created] = await db.insert(conversations).values(conversation).returning();
+    return created;
+  }
+
+  async deleteConversation(id: number): Promise<void> {
+    // Delete all messages in this conversation first
+    await db.delete(messages).where(eq(messages.conversationId, id));
+    // Then delete the conversation
+    await db.delete(conversations).where(eq(conversations.id, id));
+  }
+
+  async getMessages(conversationId: number): Promise<Message[]> {
+    return await db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(messages.createdAt);
   }
 
   async createMessage(insertMessage: InsertMessage): Promise<Message> {

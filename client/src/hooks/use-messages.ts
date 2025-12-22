@@ -1,20 +1,78 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@shared/routes";
-import type { Message } from "@shared/schema";
+import type { Message, Conversation } from "@shared/schema";
 import { z } from "zod";
 
-export function useMessages() {
+export function useConversations() {
   return useQuery({
-    queryKey: [api.messages.list.path],
+    queryKey: [api.conversations.list.path],
     queryFn: async () => {
-      const res = await fetch(api.messages.list.path, { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to fetch messages");
-      return api.messages.list.responses[200].parse(await res.json());
+      const res = await fetch(api.conversations.list.path, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch conversations");
+      return api.conversations.list.responses[200].parse(await res.json());
     },
   });
 }
 
-export function useSendMessage() {
+export function useCreateConversation() {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (title: string) => {
+      const res = await fetch(api.conversations.create.path, {
+        method: api.conversations.create.method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+        credentials: "include",
+      });
+
+      if (!res.ok) throw new Error("Failed to create conversation");
+      return api.conversations.create.responses[201].parse(await res.json());
+    },
+    onSuccess: (newConversation) => {
+      queryClient.setQueryData<Conversation[]>([api.conversations.list.path], (old) => {
+        if (!old) return [newConversation];
+        return [newConversation, ...old];
+      });
+    },
+  });
+}
+
+export function useDeleteConversation() {
+  const queryClient = useQueryClient();
+  
+  return useMutation({
+    mutationFn: async (conversationId: number) => {
+      const res = await fetch(api.conversations.delete.path.replace(':id', String(conversationId)), {
+        method: api.conversations.delete.method,
+        credentials: "include",
+      });
+
+      if (!res.ok) throw new Error("Failed to delete conversation");
+      return res.json();
+    },
+    onSuccess: (_, conversationId) => {
+      queryClient.setQueryData<Conversation[]>([api.conversations.list.path], (old) => {
+        if (!old) return [];
+        return old.filter(c => c.id !== conversationId);
+      });
+    },
+  });
+}
+
+export function useMessages(conversationId: number) {
+  return useQuery({
+    queryKey: [api.messages.list.path, conversationId],
+    queryFn: async () => {
+      const res = await fetch(api.messages.list.path.replace(':conversationId', String(conversationId)), { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch messages");
+      return api.messages.list.responses[200].parse(await res.json());
+    },
+    enabled: !!conversationId,
+  });
+}
+
+export function useSendMessage(conversationId: number) {
   const queryClient = useQueryClient();
   
   return useMutation({
@@ -22,7 +80,6 @@ export function useSendMessage() {
       const { content, files } = params;
       let fileIds = "";
 
-      // Upload files if provided
       if (files && files.length > 0) {
         const uploadedFileIds: string[] = [];
         for (const file of files) {
@@ -30,8 +87,6 @@ export function useSendMessage() {
           const fileData = await new Promise<string>((resolve, reject) => {
             reader.onload = () => {
               const result = reader.result as string;
-              // Extract just the base64 part from data URL
-              // data:application/json;base64,<base64> -> <base64>
               const base64Part = result.split(',')[1] || result;
               resolve(base64Part);
             };
@@ -53,16 +108,14 @@ export function useSendMessage() {
           if (res.ok) {
             const uploadedFile = await res.json();
             uploadedFileIds.push(uploadedFile.id);
-            console.log(`Uploaded file: ${file.name} with ID: ${uploadedFile.id}`);
-          } else {
-            console.error(`Failed to upload ${file.name}`);
           }
         }
         fileIds = uploadedFileIds.join(",");
       }
 
       const validated = api.messages.create.input.parse({ content, fileIds: fileIds || undefined });
-      const res = await fetch(api.messages.create.path, {
+      const path = api.messages.create.path.replace(':conversationId', String(conversationId));
+      const res = await fetch(path, {
         method: api.messages.create.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(validated),
@@ -71,8 +124,7 @@ export function useSendMessage() {
 
       if (!res.ok) {
         if (res.status === 500) {
-          const error = api.messages.create.responses[500].parse(await res.json());
-          throw new Error(error.message);
+          throw new Error("Failed to send message");
         }
         throw new Error("Failed to send message");
       }
@@ -80,11 +132,10 @@ export function useSendMessage() {
       return api.messages.create.responses[201].parse(await res.json());
     },
     onSuccess: (assistantMessage) => {
-      queryClient.setQueryData<Message[]>([api.messages.list.path], (old) => {
+      queryClient.setQueryData<Message[]>([api.messages.list.path, conversationId], (old) => {
         if (!old) return [assistantMessage];
         return [...old, assistantMessage];
       });
-      return queryClient.invalidateQueries({ queryKey: [api.messages.list.path] });
     },
   });
 }
