@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@shared/routes";
 import type { Message, Conversation } from "@shared/schema";
+import { detectRealWorldQuery, fetchWeather, fetchTime } from "@/lib/realworld";
 import { z } from "zod";
 
 export function useConversations() {
@@ -79,6 +80,17 @@ export function useSendMessage(conversationId: number) {
     mutationFn: async (params: { content: string; files?: File[] }) => {
       const { content, files } = params;
       let fileIds = "";
+      let enrichedContent = content;
+
+      // Detect and fetch real-world data
+      const realWorldQuery = detectRealWorldQuery(content);
+      if (realWorldQuery.type === 'weather' && realWorldQuery.location) {
+        const weatherData = await fetchWeather(realWorldQuery.location);
+        enrichedContent = `${content}\n\n[Real-time Data: ${weatherData}]`;
+      } else if (realWorldQuery.type === 'time' && realWorldQuery.location) {
+        const timeData = await fetchTime(realWorldQuery.location);
+        enrichedContent = `${content}\n\n[Real-time Data: ${timeData}]`;
+      }
 
       if (files && files.length > 0) {
         const uploadedFileIds: string[] = [];
@@ -113,7 +125,7 @@ export function useSendMessage(conversationId: number) {
         fileIds = uploadedFileIds.join(",");
       }
 
-      const validated = api.messages.create.input.parse({ content, fileIds: fileIds || undefined });
+      const validated = api.messages.create.input.parse({ content: enrichedContent, fileIds: fileIds || undefined });
       const path = api.messages.create.path.replace(':conversationId', String(conversationId));
       const res = await fetch(path, {
         method: api.messages.create.method,
@@ -123,9 +135,6 @@ export function useSendMessage(conversationId: number) {
       });
 
       if (!res.ok) {
-        if (res.status === 500) {
-          throw new Error("Failed to send message");
-        }
         throw new Error("Failed to send message");
       }
       

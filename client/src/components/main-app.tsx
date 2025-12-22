@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useConversations, useCreateConversation, useDeleteConversation } from "@/hooks/use-messages";
 import { Button } from "@/components/ui/button";
 import { Plus, MessageSquare, Trash2 } from "lucide-react";
+import { SettingsDialog } from "@/components/settings-dialog";
 import Home from "@/pages/home";
 
 export default function MainApp() {
@@ -24,7 +25,7 @@ export default function MainApp() {
       {/* Sidebar */}
       <div className="w-64 border-r border-border bg-background/50 flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="p-4 border-b border-border">
+        <div className="p-4 border-b border-border space-y-2">
           <Button 
             onClick={handleNewChat}
             className="w-full gap-2"
@@ -33,6 +34,7 @@ export default function MainApp() {
             <Plus className="h-4 w-4" />
             New Chat
           </Button>
+          <SettingsDialog />
         </div>
 
         {/* Conversations List */}
