@@ -38,10 +38,10 @@ export function MessageBubble({ message, isLast }: MessageBubbleProps) {
         isUser ? "text-right" : "text-left"
       )}>
         <div className={cn(
-          "inline-block rounded-2xl px-4 py-3 text-sm shadow-sm markdown-content",
+          "inline-block rounded-2xl px-4 py-3 text-sm shadow-sm markdown-content font-mono",
           isUser 
             ? "bg-primary text-primary-foreground rounded-tr-sm" 
-            : "bg-white dark:bg-muted/30 border border-border/50 text-foreground rounded-tl-sm"
+            : "bg-black text-green-500 border border-green-900 rounded-tl-sm shadow-[0_0_10px_rgba(0,255,0,0.1)]"
         )}>
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
