@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { SendHorizontal, Loader2, Paperclip, X } from "lucide-react";
+import { SendHorizontal, Loader2, Paperclip, X, Mic, MicOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ChatInputProps {
@@ -11,8 +11,50 @@ interface ChatInputProps {
 export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
   const [input, setInput] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = true;
+      recognitionRef.current.interimResults = true;
+
+      recognitionRef.current.onresult = (event: any) => {
+        let interimTranscript = "";
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            setInput(prev => prev + event.results[i][0].transcript);
+          } else {
+            interimTranscript += event.results[i][0].transcript;
+          }
+        }
+      };
+
+      recognitionRef.current.onend = () => {
+        setIsRecording(false);
+      };
+
+      recognitionRef.current.onerror = (event: any) => {
+        console.error("Speech recognition error", event.error);
+        setIsRecording(false);
+      };
+    }
+  }, []);
+
+  const toggleRecording = () => {
+    if (!recognitionRef.current) return;
+
+    if (isRecording) {
+      recognitionRef.current.stop();
+    } else {
+      recognitionRef.current.start();
+      setIsRecording(true);
+    }
+  };
 
   const adjustHeight = () => {
     const textarea = textareaRef.current;
@@ -112,12 +154,28 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
           disabled={isLoading || disabled}
         />
 
+        <button
+          type="button"
+          onClick={toggleRecording}
+          disabled={isLoading || disabled || !recognitionRef.current}
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200",
+            isRecording ? "text-destructive animate-pulse" : "text-muted-foreground hover:text-foreground",
+            "hover:bg-muted hover:scale-105 active:scale-95",
+            "disabled:text-muted-foreground/30 disabled:scale-100 disabled:cursor-not-allowed"
+          )}
+          title={recognitionRef.current ? (isRecording ? "Stop recording" : "Start voice typing") : "Speech recognition not supported"}
+          data-testid="button-voice-input"
+        >
+          {isRecording ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+        </button>
+
         <textarea
           ref={textareaRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask anything..."
+          placeholder={isRecording ? "Listening..." : "Ask anything..."}
           disabled={isLoading || disabled}
           rows={1}
           className="flex-1 min-h-[44px] max-h-[120px] w-full resize-none bg-transparent px-4 py-3 text-sm placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
