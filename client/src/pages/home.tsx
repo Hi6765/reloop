@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
-import { useMessages, useSendMessage } from "@/hooks/use-messages";
+import { useMessages, useSendMessage, useCreateConversation, useConversations } from "@/hooks/use-messages";
 import { ChatInput } from "@/components/chat-input";
 import { MessageBubble } from "@/components/message-bubble";
 import { Bot, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useCreateConversation } from "@/hooks/use-messages";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface HomeProps {
   conversationId: number | null;
