@@ -43,6 +43,17 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/conversations/:id", async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const { mode } = req.body;
+      await storage.updateConversationMode(id, mode);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update mode" });
+    }
+  });
+
   // Messages
   app.get(api.messages.list.path, async (req, res) => {
     const conversationId = Number(req.params.conversationId);
@@ -103,12 +114,19 @@ export async function registerRoutes(
         });
       }
 
+      const conversation = await storage.getConversation(conversationId);
+      const mode = conversation?.mode || "fast";
+
+      const systemPrompt = mode === "deep" 
+        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Prefix system-level notifications with [SYSTEM] or [STATUS]. Ensure all output looks like it belongs in a terminal."
+        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone. Prefix system-level notifications with [SYSTEM] or [STATUS]. Ensure all output looks like it belongs in a terminal.";
+
       const completion = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
+        model: mode === "deep" ? "gpt-4o" : "gpt-4o-mini",
         messages: [
             { 
               role: "system", 
-              content: "You are a ROBOT SHELL interface. Your responses must be technical, precise, and delivered in a robotic tone. Use formal language, avoid emotional expressions, and structure information clearly. You are capable of analyzing files and images with high accuracy. Prefix system-level notifications with [SYSTEM] or [STATUS]. Ensure all output looks like it belongs in a terminal or command-line interface." 
+              content: systemPrompt
             },
             ...messagesForAi
         ],

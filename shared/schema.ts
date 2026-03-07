@@ -5,6 +5,7 @@ import { z } from "zod";
 export const conversations = pgTable("conversations", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
+  mode: text("mode").default("fast"), // 'fast', 'deep'
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

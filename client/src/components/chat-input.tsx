@@ -1,17 +1,21 @@
 import { useState, useRef, useEffect } from "react";
-import { SendHorizontal, Loader2, Paperclip, X, Mic, MicOff } from "lucide-react";
+import { SendHorizontal, Loader2, Paperclip, X, Mic, MicOff, Zap, Brain } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { VoiceOverlay } from "./voice-overlay";
 
 interface ChatInputProps {
   onSend: (message: string, files?: File[]) => void;
   isLoading: boolean;
   disabled?: boolean;
+  mode: string;
+  onModeChange: (mode: string) => void;
 }
 
-export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
+export function ChatInput({ onSend, isLoading, disabled, mode, onModeChange }: ChatInputProps) {
   const [input, setInput] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isRecording, setIsRecording] = useState(false);
+  const [showVoiceOverlay, setShowVoiceOverlay] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -24,36 +28,53 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
       recognitionRef.current.interimResults = true;
 
       recognitionRef.current.onresult = (event: any) => {
-        let interimTranscript = "";
+        let finalTranscript = "";
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           if (event.results[i].isFinal) {
-            setInput(prev => prev + event.results[i][0].transcript);
+            finalTranscript += event.results[i][0].transcript;
+          }
+        }
+        if (finalTranscript) {
+          // Update input so it's visible in the overlay or textarea
+          setInput(prev => prev + finalTranscript);
+          
+          // Auto-submit logic
+          if (showVoiceOverlay) {
+             onSend(finalTranscript);
+             setInput(""); // Clear input after sending
           } else {
-            interimTranscript += event.results[i][0].transcript;
+            // For standard voice typing, auto-submit after a pause
+            setTimeout(() => {
+              const currentInput = textareaRef.current?.value || "";
+              if (currentInput.trim()) {
+                handleSubmit();
+              }
+            }, 1000);
           }
         }
       };
 
       recognitionRef.current.onend = () => {
-        setIsRecording(false);
+        if (showVoiceOverlay && !disabled) {
+          recognitionRef.current.start();
+        } else {
+          setIsRecording(false);
+        }
       };
 
       recognitionRef.current.onerror = (event: any) => {
         console.error("Speech recognition error", event.error);
         setIsRecording(false);
+        setShowVoiceOverlay(false);
       };
     }
-  }, []);
+  }, [showVoiceOverlay, disabled]);
 
   const toggleRecording = () => {
     if (!recognitionRef.current) return;
-
-    if (isRecording) {
-      recognitionRef.current.stop();
-    } else {
-      recognitionRef.current.start();
-      setIsRecording(true);
-    }
+    setShowVoiceOverlay(true);
+    recognitionRef.current.start();
+    setIsRecording(true);
   };
 
   const adjustHeight = () => {
@@ -102,6 +123,41 @@ export function ChatInput({ onSend, isLoading, disabled }: ChatInputProps) {
 
   return (
     <div className="relative w-full max-w-3xl mx-auto space-y-2">
+      <VoiceOverlay 
+        isOpen={showVoiceOverlay} 
+        onClose={() => {
+          setShowVoiceOverlay(false);
+          recognitionRef.current?.stop();
+        }}
+        onTranscript={(text) => onSend(text)}
+      />
+
+      <div className="flex items-center gap-2 mb-2 px-2">
+        <button
+          onClick={() => onModeChange("fast")}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono border transition-all",
+            mode === "fast" 
+              ? "bg-green-500/20 text-green-500 border-green-500/50" 
+              : "text-muted-foreground border-border hover:border-muted-foreground/50"
+          )}
+        >
+          <Zap className="h-3 w-3" />
+          FAST_MODE
+        </button>
+        <button
+          onClick={() => onModeChange("deep")}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono border transition-all",
+            mode === "deep" 
+              ? "bg-blue-500/20 text-blue-500 border-blue-500/50" 
+              : "text-muted-foreground border-border hover:border-muted-foreground/50"
+          )}
+        >
+          <Brain className="h-3 w-3" />
+          DEEP_THINK
+        </button>
+      </div>
       {/* File list */}
       {selectedFiles.length > 0 && (
         <div className="flex flex-wrap gap-2 px-2">

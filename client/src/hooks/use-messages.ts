@@ -141,10 +141,7 @@ export function useSendMessage(conversationId: number) {
       return api.messages.create.responses[201].parse(await res.json());
     },
     onSuccess: (assistantMessage) => {
-      queryClient.setQueryData<Message[]>([api.messages.list.path, conversationId], (old) => {
-        if (!old) return [assistantMessage];
-        return [...old, assistantMessage];
-      });
+      queryClient.invalidateQueries({ queryKey: [api.messages.list.path, conversationId] });
     },
   });
 }

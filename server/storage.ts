@@ -53,6 +53,14 @@ export class DatabaseStorage implements IStorage {
     if (ids.length === 0) return [];
     return await db.select().from(files).where(inArray(files.id, ids));
   }
+  async getConversation(id: number): Promise<Conversation | undefined> {
+    const [conversation] = await db.select().from(conversations).where(eq(conversations.id, id));
+    return conversation;
+  }
+
+  async updateConversationMode(id: number, mode: string): Promise<void> {
+    await db.update(conversations).set({ mode }).where(eq(conversations.id, id));
+  }
 }
 
 export const storage = new DatabaseStorage();

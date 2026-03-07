@@ -56,6 +56,21 @@ export default function Home({ conversationId }: HomeProps) {
 function ChatWindow({ conversationId }: { conversationId: number }) {
   const { data: messages = [], isLoading, isError } = useMessages(conversationId);
   const { mutate: sendMessage, isPending } = useSendMessage(conversationId);
+  const { data: conversations = [] } = useConversations();
+  const queryClient = useQueryClient();
+  
+  const currentConversation = conversations.find(c => c.id === conversationId);
+  const mode = currentConversation?.mode || "fast";
+
+  const handleModeChange = async (newMode: string) => {
+    await fetch(`/api/conversations/${conversationId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: newMode })
+    });
+    queryClient.invalidateQueries({ queryKey: ['/api/conversations'] });
+  };
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -148,6 +163,7 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
                     key={message.id} 
                     message={message} 
                     isLast={index === messages.length - 1} 
+                    mode={mode}
                   />
                 ))}
               </AnimatePresence>
@@ -181,6 +197,8 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
             onSend={handleSend} 
             isLoading={isPending} 
             disabled={isLoading || isError}
+            mode={mode}
+            onModeChange={handleModeChange}
           />
         </div>
       </footer>

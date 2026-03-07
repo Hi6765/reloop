@@ -7,10 +7,18 @@ import { motion } from "framer-motion";
 interface MessageBubbleProps {
   message: Message;
   isLast?: boolean;
+  mode?: string;
 }
 
-export function MessageBubble({ message, isLast }: MessageBubbleProps) {
+export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleProps) {
   const isUser = message.role === "user";
+
+  const getBotStyles = () => {
+    if (mode === "deep") {
+      return "bg-black text-blue-400 border border-blue-900 shadow-[0_0_10px_rgba(59,130,246,0.1)]";
+    }
+    return "bg-black text-green-500 border border-green-900 shadow-[0_0_10px_rgba(0,255,0,0.1)]";
+  };
 
   return (
     <motion.div
@@ -41,7 +49,7 @@ export function MessageBubble({ message, isLast }: MessageBubbleProps) {
           "inline-block rounded-2xl px-4 py-3 text-sm shadow-sm markdown-content font-mono",
           isUser 
             ? "bg-primary text-primary-foreground rounded-tr-sm" 
-            : "bg-black text-green-500 border border-green-900 rounded-tl-sm shadow-[0_0_10px_rgba(0,255,0,0.1)]"
+            : cn("rounded-tl-sm", getBotStyles())
         )}>
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
