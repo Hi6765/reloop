@@ -69,11 +69,14 @@ export async function registerRoutes(
 
       await storage.createMessage({ role: 'user', content: input.content, fileIds: input.fileIds || "", conversationId });
 
+      const stripBracketedPrefixes = (text: string) =>
+        text.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
+
       const history = await storage.getMessages(conversationId);
       const messagesForAi: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 
       for (const m of history) {
-        let messageContent: OpenAI.Chat.ChatCompletionContentPart[] | string = m.content;
+        let messageContent: OpenAI.Chat.ChatCompletionContentPart[] | string = stripBracketedPrefixes(m.content);
 
         if (m.fileIds && m.fileIds.trim()) {
           const fileIds = m.fileIds.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
@@ -81,7 +84,7 @@ export async function registerRoutes(
           if (fileIds.length > 0) {
             const attachedFiles = await storage.getFilesByIds(fileIds);
             const contentParts: OpenAI.Chat.ChatCompletionContentPart[] = [
-              { type: 'text', text: m.content }
+              { type: 'text', text: stripBracketedPrefixes(m.content) }
             ];
 
             for (const file of attachedFiles) {
