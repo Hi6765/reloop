@@ -119,8 +119,8 @@ export async function registerRoutes(
       const mode = conversation?.mode || "fast";
 
       const systemPrompt = mode === "deep" 
-        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone."
-        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone.";
+        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses."
+        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses.";
 
       const completion = await openai.chat.completions.create({
         model: mode === "deep" ? "gpt-4o" : "gpt-4o-mini",
@@ -133,7 +133,8 @@ export async function registerRoutes(
         ],
       });
 
-      const aiContent = completion.choices[0].message.content || "I apologize, but I couldn't generate a response.";
+      const rawContent = completion.choices[0].message.content || "I apologize, but I couldn't generate a response.";
+      const aiContent = rawContent.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
       const aiMessage = await storage.createMessage({ role: 'assistant', content: aiContent, fileIds: "", conversationId });
 
       // Auto-name the conversation after the first exchange (2 messages: user + assistant)
