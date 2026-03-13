@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { SendHorizontal, Loader2, Paperclip, X, Mic, Zap, Brain, Camera } from "lucide-react";
+import { SendHorizontal, Loader2, Paperclip, X, Mic, Zap, Brain, Camera, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { VoiceOverlay, type VoicePhase } from "./voice-overlay";
 import { CameraOverlay } from "./camera-overlay";
+import { VideoModeOverlay } from "./video-mode-overlay";
 
 interface ChatInputProps {
   onSend: (message: string, files?: File[]) => void;
@@ -19,6 +20,7 @@ export function ChatInput({ onSend, isLoading, disabled, mode, onModeChange, lat
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [showVoiceOverlay, setShowVoiceOverlay] = useState(false);
   const [showCameraOverlay, setShowCameraOverlay] = useState(false);
+  const [showVideoMode, setShowVideoMode] = useState(false);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>("listening");
   const [voiceTranscript, setVoiceTranscript] = useState("");
 
@@ -184,13 +186,19 @@ export function ChatInput({ onSend, isLoading, disabled, mode, onModeChange, lat
         onClose={() => setShowCameraOverlay(false)}
         onCapture={(file, prompt) => {
           if (prompt) {
-            // Send immediately with image + prompt
             onSend(prompt, [file]);
           } else {
-            // Attach to input for user to add a message
             setSelectedFiles(prev => [...prev, file]);
           }
         }}
+      />
+
+      <VideoModeOverlay
+        isOpen={showVideoMode}
+        onClose={() => setShowVideoMode(false)}
+        onSend={onSend}
+        latestAiResponse={latestAiResponse}
+        isLoading={isLoading}
       />
 
       {/* Mode selector */}
@@ -293,6 +301,22 @@ export function ChatInput({ onSend, isLoading, disabled, mode, onModeChange, lat
           data-testid="button-camera"
         >
           <Camera className="h-5 w-5" />
+        </button>
+
+        {/* Video mode button */}
+        <button
+          type="button"
+          onClick={() => setShowVideoMode(true)}
+          disabled={isLoading || disabled}
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200",
+            "text-muted-foreground hover:text-foreground hover:bg-muted hover:scale-105 active:scale-95",
+            "disabled:text-muted-foreground/30 disabled:scale-100 disabled:cursor-not-allowed"
+          )}
+          title="Live video + voice conversation"
+          data-testid="button-video-mode"
+        >
+          <Video className="h-5 w-5" />
         </button>
 
         {/* Text area */}
