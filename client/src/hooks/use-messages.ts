@@ -73,6 +73,28 @@ export function useMessages(conversationId: number) {
   });
 }
 
+export function useRenameConversation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, title }: { id: number; title: string }) => {
+      const res = await fetch(`/api/conversations/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to rename conversation");
+      return res.json();
+    },
+    onSuccess: (_, { id, title }) => {
+      queryClient.setQueryData<Conversation[]>([api.conversations.list.path], (old) => {
+        if (!old) return [];
+        return old.map(c => c.id === id ? { ...c, title } : c);
+      });
+    },
+  });
+}
+
 export function useSendMessage(conversationId: number) {
   const queryClient = useQueryClient();
   
@@ -142,6 +164,8 @@ export function useSendMessage(conversationId: number) {
     },
     onSuccess: (assistantMessage) => {
       queryClient.invalidateQueries({ queryKey: [api.messages.list.path, conversationId] });
+      // Refresh conversations so auto-generated title shows up
+      queryClient.invalidateQueries({ queryKey: [api.conversations.list.path] });
     },
   });
 }

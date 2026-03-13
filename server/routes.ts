@@ -46,11 +46,12 @@ export async function registerRoutes(
   app.patch("/api/conversations/:id", async (req, res) => {
     try {
       const id = Number(req.params.id);
-      const { mode } = req.body;
-      await storage.updateConversationMode(id, mode);
+      const { mode, title } = req.body;
+      if (mode !== undefined) await storage.updateConversationMode(id, mode);
+      if (title !== undefined) await storage.renameConversation(id, title);
       res.json({ success: true });
     } catch (err) {
-      res.status(500).json({ message: "Failed to update mode" });
+      res.status(500).json({ message: "Failed to update conversation" });
     }
   });
 
@@ -134,6 +135,23 @@ export async function registerRoutes(
 
       const aiContent = completion.choices[0].message.content || "I apologize, but I couldn't generate a response.";
       const aiMessage = await storage.createMessage({ role: 'assistant', content: aiContent, fileIds: "", conversationId });
+
+      // Auto-name the conversation after the first exchange (2 messages: user + assistant)
+      const allMessages = await storage.getMessages(conversationId);
+      if (allMessages.length === 2) {
+        try {
+          const titleCompletion = await openai.chat.completions.create({
+            model: "gpt-4o-mini",
+            messages: [
+              { role: "system", content: "Generate a concise 3-6 word title for this conversation. Return ONLY the title, no quotes, no punctuation at the end." },
+              { role: "user", content: input.content.slice(0, 500) },
+            ],
+            max_tokens: 20,
+          });
+          const autoTitle = titleCompletion.choices[0].message.content?.trim();
+          if (autoTitle) await storage.renameConversation(conversationId, autoTitle);
+        } catch (_) {}
+      }
 
       res.status(201).json(aiMessage);
     } catch (err) {

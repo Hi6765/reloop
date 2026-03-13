@@ -6,6 +6,7 @@ export interface IStorage {
   getConversations(): Promise<Conversation[]>;
   createConversation(conversation: InsertConversation): Promise<Conversation>;
   deleteConversation(id: number): Promise<void>;
+  renameConversation(id: number, title: string): Promise<void>;
   getMessages(conversationId: number): Promise<Message[]>;
   createMessage(message: InsertMessage): Promise<Message>;
   uploadFile(file: InsertFile): Promise<File>;
@@ -56,6 +57,10 @@ export class DatabaseStorage implements IStorage {
   async getConversation(id: number): Promise<Conversation | undefined> {
     const [conversation] = await db.select().from(conversations).where(eq(conversations.id, id));
     return conversation;
+  }
+
+  async renameConversation(id: number, title: string): Promise<void> {
+    await db.update(conversations).set({ title }).where(eq(conversations.id, id));
   }
 
   async updateConversationMode(id: number, mode: string): Promise<void> {
