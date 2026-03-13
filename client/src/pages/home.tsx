@@ -71,6 +71,10 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
     queryClient.invalidateQueries({ queryKey: ['/api/conversations'] });
   };
 
+  // Track latest AI response to feed into voice TTS
+  const lastAiMessage = messages.filter(m => m.role === "assistant").at(-1);
+  const latestAiResponse = lastAiMessage?.content;
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -199,6 +203,7 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
             disabled={isLoading || isError}
             mode={mode}
             onModeChange={handleModeChange}
+            latestAiResponse={latestAiResponse}
           />
         </div>
       </footer>
