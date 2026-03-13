@@ -119,8 +119,8 @@ export async function registerRoutes(
       const mode = conversation?.mode || "fast";
 
       const systemPrompt = mode === "deep" 
-        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Prefix system-level notifications with [SYSTEM] or [STATUS]. Ensure all output looks like it belongs in a terminal."
-        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone. Prefix system-level notifications with [SYSTEM] or [STATUS]. Ensure all output looks like it belongs in a terminal.";
+        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone."
+        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone.";
 
       const completion = await openai.chat.completions.create({
         model: mode === "deep" ? "gpt-4o" : "gpt-4o-mini",
