@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { SendHorizontal, Loader2, Paperclip, X, Mic, MicOff, Zap, Brain } from "lucide-react";
+import { SendHorizontal, Loader2, Paperclip, X, Mic, Zap, Brain, Camera } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { VoiceOverlay, type VoicePhase } from "./voice-overlay";
+import { CameraOverlay } from "./camera-overlay";
 
 interface ChatInputProps {
   onSend: (message: string, files?: File[]) => void;
@@ -17,6 +18,7 @@ export function ChatInput({ onSend, isLoading, disabled, mode, onModeChange, lat
   const [input, setInput] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [showVoiceOverlay, setShowVoiceOverlay] = useState(false);
+  const [showCameraOverlay, setShowCameraOverlay] = useState(false);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>("listening");
   const [voiceTranscript, setVoiceTranscript] = useState("");
 
@@ -177,6 +179,20 @@ export function ChatInput({ onSend, isLoading, disabled, mode, onModeChange, lat
         transcript={voiceTranscript}
       />
 
+      <CameraOverlay
+        isOpen={showCameraOverlay}
+        onClose={() => setShowCameraOverlay(false)}
+        onCapture={(file, prompt) => {
+          if (prompt) {
+            // Send immediately with image + prompt
+            onSend(prompt, [file]);
+          } else {
+            // Attach to input for user to add a message
+            setSelectedFiles(prev => [...prev, file]);
+          }
+        }}
+      />
+
       {/* Mode selector */}
       <div className="flex items-center gap-2 mb-2 px-2">
         <button
@@ -261,6 +277,22 @@ export function ChatInput({ onSend, isLoading, disabled, mode, onModeChange, lat
           data-testid="button-voice-input"
         >
           <Mic className="h-5 w-5" />
+        </button>
+
+        {/* Camera button */}
+        <button
+          type="button"
+          onClick={() => setShowCameraOverlay(true)}
+          disabled={isLoading || disabled}
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200",
+            "text-muted-foreground hover:text-foreground hover:bg-muted hover:scale-105 active:scale-95",
+            "disabled:text-muted-foreground/30 disabled:scale-100 disabled:cursor-not-allowed"
+          )}
+          title="Take a photo for AI analysis"
+          data-testid="button-camera"
+        >
+          <Camera className="h-5 w-5" />
         </button>
 
         {/* Text area */}
