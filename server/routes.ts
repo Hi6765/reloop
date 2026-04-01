@@ -79,18 +79,15 @@ export async function registerRoutes(
 
       if (isImageRequest) {
         try {
-          const imgResp = await openai.images.generate({
-            model: "dall-e-3",
-            prompt: userText,
-            n: 1,
-            size: "1024x1024",
-            response_format: "b64_json",
-          });
-          const b64 = imgResp.data[0].b64_json!;
-          const revisedPrompt = imgResp.data[0].revised_prompt || userText;
-          const sizeBytes = Math.round(b64.length * 0.75);
-          const imgFile = await storage.uploadFile({ filename: "generated-image.png", mimeType: "image/png", size: sizeBytes, data: b64 });
-          const caption = `Here is the generated image.\n\n_Prompt: ${revisedPrompt}_`;
+          const encodedPrompt = encodeURIComponent(userText);
+          const pollUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&nologo=true&enhance=true`;
+          const imgFetch = await fetch(pollUrl);
+          if (!imgFetch.ok) throw new Error(`Pollinations returned ${imgFetch.status}`);
+          const arrayBuf = await imgFetch.arrayBuffer();
+          const b64 = Buffer.from(arrayBuf).toString("base64");
+          const sizeBytes = arrayBuf.byteLength;
+          const imgFile = await storage.uploadFile({ filename: "generated-image.jpg", mimeType: "image/jpeg", size: sizeBytes, data: b64 });
+          const caption = `Here is your generated image.`;
           const aiMessage = await storage.createMessage({ role: 'assistant', content: caption, fileIds: String(imgFile.id), conversationId });
           return res.status(201).json(aiMessage);
         } catch (imgErr: any) {
@@ -149,8 +146,8 @@ export async function registerRoutes(
       const mode = conversation?.mode || "fast";
 
       const systemPrompt = mode === "deep" 
-        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses."
-        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses.";
+        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported."
+        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported.";
 
       const completion = await openai.chat.completions.create({
         model: mode === "deep" ? "gpt-4o" : "gpt-4o-mini",
