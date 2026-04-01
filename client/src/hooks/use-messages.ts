@@ -164,8 +164,11 @@ export function useSendMessage(conversationId: number) {
     },
     onSuccess: (assistantMessage) => {
       queryClient.invalidateQueries({ queryKey: [api.messages.list.path, conversationId] });
-      // Refresh conversations so auto-generated title shows up
       queryClient.invalidateQueries({ queryKey: [api.conversations.list.path] });
+      // Refresh tools in case AI added events, tasks, or notes
+      queryClient.invalidateQueries({ queryKey: ["/api/events"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notes"] });
     },
   });
 }

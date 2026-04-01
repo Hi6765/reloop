@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  Calendar, CheckSquare, FileText, Plus, Trash2, X, ChevronLeft, Flag,
+  Calendar, CheckSquare, FileText, Plus, Trash2, X, ChevronLeft,
+  ChevronRight, Flag, ChevronsLeft, ChevronsRight,
 } from "lucide-react";
 import {
-  useEvents, useCreateEvent, useDeleteEvent, useUpdateEvent,
+  useEvents, useCreateEvent, useDeleteEvent,
   useTasks, useCreateTask, useDeleteTask, useUpdateTask,
   useNotes, useCreateNote, useDeleteNote, useUpdateNote,
 } from "@/hooks/use-tools";
@@ -19,14 +20,95 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: "text-green-500",
 };
 
-const PRIORITY_BG: Record<string, string> = {
-  high: "border-red-500/30 bg-red-500/5",
-  medium: "border-yellow-500/30 bg-yellow-500/5",
-  low: "border-green-500/30 bg-green-500/5",
+const PRIORITY_DOT: Record<string, string> = {
+  high: "bg-red-500",
+  medium: "bg-yellow-500",
+  low: "bg-green-500",
 };
+
+const PRIORITY_BORDER: Record<string, string> = {
+  high: "border-red-500/40 bg-red-500/5",
+  medium: "border-yellow-500/40 bg-yellow-500/5",
+  low: "border-green-500/40 bg-green-500/5",
+};
+
+const MONTH_NAMES = [
+  "January","February","March","April","May","June",
+  "July","August","September","October","November","December",
+];
+const DAY_NAMES = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 
 function PriorityFlag({ priority }: { priority: string }) {
   return <Flag className={cn("h-3 w-3 flex-shrink-0", PRIORITY_COLORS[priority] ?? "text-muted-foreground")} />;
+}
+
+// ── Event Form ───────────────────────────────────────────────────────────────
+interface EventFormProps {
+  defaultDate?: string;
+  onSave: (data: { title: string; date: string; time?: string; description?: string; priority: string }) => void;
+  onCancel: () => void;
+  saving?: boolean;
+}
+
+function EventForm({ defaultDate = "", onSave, onCancel, saving }: EventFormProps) {
+  const [form, setForm] = useState({ title: "", date: defaultDate, time: "", description: "", priority: "medium" });
+  return (
+    <div className="border border-border rounded-lg p-3 bg-background/80 space-y-2">
+      <input
+        placeholder="Event title*"
+        value={form.title}
+        onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+        className="w-full text-sm bg-transparent border-b border-border outline-none py-1 font-mono text-foreground placeholder:text-muted-foreground"
+        data-testid="input-event-title"
+        autoFocus
+      />
+      <div className="flex gap-2">
+        <input
+          type="date"
+          value={form.date}
+          onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
+          className="flex-1 text-xs bg-transparent border border-border rounded px-2 py-1 font-mono text-foreground outline-none"
+          data-testid="input-event-date"
+        />
+        <input
+          type="time"
+          value={form.time}
+          onChange={e => setForm(f => ({ ...f, time: e.target.value }))}
+          className="flex-1 text-xs bg-transparent border border-border rounded px-2 py-1 font-mono text-foreground outline-none"
+          data-testid="input-event-time"
+        />
+      </div>
+      <input
+        placeholder="Description (optional)"
+        value={form.description}
+        onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+        className="w-full text-xs bg-transparent border-b border-border outline-none py-1 font-mono text-foreground placeholder:text-muted-foreground"
+        data-testid="input-event-description"
+      />
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-muted-foreground font-mono">Priority:</span>
+        {(["high", "medium", "low"] as const).map(p => (
+          <button
+            key={p}
+            onClick={() => setForm(f => ({ ...f, priority: p }))}
+            className={cn("text-xs font-mono px-2 py-0.5 rounded border transition-colors",
+              form.priority === p ? "border-primary text-primary" : "border-border text-muted-foreground hover:border-primary/50")}
+            data-testid={`button-priority-${p}`}
+          >
+            {p}
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-2 pt-1">
+        <Button size="sm" disabled={saving || !form.title.trim() || !form.date}
+          onClick={() => onSave({ title: form.title.trim(), date: form.date, time: form.time || undefined, description: form.description || undefined, priority: form.priority })}
+          className="h-7 text-xs flex-1" data-testid="button-save-event">
+          {saving ? "Saving…" : "Save Event"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel} className="h-7 text-xs" data-testid="button-cancel-event">Cancel</Button>
+      </div>
+    </div>
+  );
 }
 
 // ── Calendar Tool ────────────────────────────────────────────────────────────
@@ -35,115 +117,208 @@ function CalendarTool() {
   const { mutate: createEvent, isPending: creating } = useCreateEvent();
   const { mutate: deleteEvent } = useDeleteEvent();
 
+  const today = new Date();
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth()); // 0-indexed
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ title: "", date: "", time: "", description: "", priority: "medium" });
+  const [formDefaultDate, setFormDefaultDate] = useState("");
 
-  const handleSubmit = () => {
-    if (!form.title.trim() || !form.date) return;
-    createEvent(
-      { title: form.title.trim(), date: form.date, time: form.time || undefined, description: form.description || undefined, priority: form.priority },
-      { onSuccess: () => { setForm({ title: "", date: "", time: "", description: "", priority: "medium" }); setShowForm(false); } }
-    );
+  const prevMonth = () => { if (month === 0) { setMonth(11); setYear(y => y - 1); } else setMonth(m => m - 1); };
+  const nextMonth = () => { if (month === 11) { setMonth(0); setYear(y => y + 1); } else setMonth(m => m + 1); };
+  const prevYear = () => setYear(y => y - 1);
+  const nextYear = () => setYear(y => y + 1);
+
+  // Build the grid
+  const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, month, 0).getDate();
+
+  const cells: { date: string | null; day: number; isCurrentMonth: boolean }[] = [];
+  // Prev month trailing days
+  for (let i = firstDay - 1; i >= 0; i--) {
+    const d = daysInPrevMonth - i;
+    const m2 = month === 0 ? 11 : month - 1;
+    const y2 = month === 0 ? year - 1 : year;
+    cells.push({ date: `${y2}-${String(m2 + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, day: d, isCurrentMonth: false });
+  }
+  // Current month days
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ date: `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, day: d, isCurrentMonth: true });
+  }
+  // Next month leading days
+  const remaining = 42 - cells.length; // always 6 rows
+  for (let d = 1; d <= remaining; d++) {
+    const m2 = month === 11 ? 0 : month + 1;
+    const y2 = month === 11 ? year + 1 : year;
+    cells.push({ date: `${y2}-${String(m2 + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, day: d, isCurrentMonth: false });
+  }
+
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  // Events indexed by date
+  const eventsByDate: Record<string, Event[]> = {};
+  for (const ev of events as Event[]) {
+    if (!eventsByDate[ev.date]) eventsByDate[ev.date] = [];
+    eventsByDate[ev.date].push(ev);
+  }
+
+  const selectedEvents = selectedDate ? (eventsByDate[selectedDate] ?? []) : [];
+
+  const handleDayClick = (dateStr: string) => {
+    setSelectedDate(prev => prev === dateStr ? null : dateStr);
+    setShowForm(false);
+  };
+
+  const handleAddOnDay = (dateStr: string) => {
+    setFormDefaultDate(dateStr);
+    setShowForm(true);
+    setSelectedDate(dateStr);
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between mb-4">
+    <div className="flex flex-col h-full gap-3">
+      {/* Header */}
+      <div className="flex items-center justify-between">
         <h2 className="font-mono text-base font-semibold text-foreground">CALENDAR</h2>
-        <Button size="sm" onClick={() => setShowForm(v => !v)} className="gap-1 h-7 text-xs" data-testid="button-add-event">
+        <Button size="sm" onClick={() => { setFormDefaultDate(todayStr); setShowForm(v => !v); setSelectedDate(null); }} className="gap-1 h-7 text-xs" data-testid="button-add-event">
           <Plus className="h-3 w-3" /> Add Event
         </Button>
       </div>
 
+      {/* Month Navigation */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1">
+          <button onClick={prevYear} className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors" data-testid="button-prev-year">
+            <ChevronsLeft className="h-3.5 w-3.5" />
+          </button>
+          <button onClick={prevMonth} className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors" data-testid="button-prev-month">
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <span className="font-mono text-sm font-semibold text-foreground">
+          {MONTH_NAMES[month]} {year}
+        </span>
+        <div className="flex items-center gap-1">
+          <button onClick={nextMonth} className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors" data-testid="button-next-month">
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+          <button onClick={nextYear} className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors" data-testid="button-next-year">
+            <ChevronsRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Add Event Form */}
       {showForm && (
-        <div className="mb-4 border border-border rounded-lg p-3 bg-background/80 space-y-2">
-          <input
-            placeholder="Event title*"
-            value={form.title}
-            onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-            className="w-full text-sm bg-transparent border-b border-border outline-none py-1 font-mono text-foreground placeholder:text-muted-foreground"
-            data-testid="input-event-title"
-          />
-          <div className="flex gap-2">
-            <input
-              type="date"
-              value={form.date}
-              onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
-              className="flex-1 text-xs bg-transparent border border-border rounded px-2 py-1 font-mono text-foreground outline-none"
-              data-testid="input-event-date"
-            />
-            <input
-              type="time"
-              value={form.time}
-              onChange={e => setForm(f => ({ ...f, time: e.target.value }))}
-              className="flex-1 text-xs bg-transparent border border-border rounded px-2 py-1 font-mono text-foreground outline-none"
-              data-testid="input-event-time"
-            />
+        <EventForm
+          defaultDate={formDefaultDate}
+          saving={creating}
+          onSave={(data) => createEvent(data, { onSuccess: () => setShowForm(false) })}
+          onCancel={() => setShowForm(false)}
+        />
+      )}
+
+      {/* Day-of-week headers */}
+      <div className="grid grid-cols-7 gap-px">
+        {DAY_NAMES.map(d => (
+          <div key={d} className="text-center text-[10px] font-mono font-semibold text-muted-foreground py-1">
+            {d}
           </div>
-          <input
-            placeholder="Description (optional)"
-            value={form.description}
-            onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-            className="w-full text-xs bg-transparent border-b border-border outline-none py-1 font-mono text-foreground placeholder:text-muted-foreground"
-            data-testid="input-event-description"
-          />
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground font-mono">Priority:</span>
-            {(["high", "medium", "low"] as const).map(p => (
-              <button
-                key={p}
-                onClick={() => setForm(f => ({ ...f, priority: p }))}
-                className={cn("text-xs font-mono px-2 py-0.5 rounded border transition-colors", form.priority === p ? "border-primary text-primary" : "border-border text-muted-foreground hover:border-primary/50")}
-                data-testid={`button-priority-${p}`}
+        ))}
+      </div>
+
+      {/* Calendar Grid */}
+      {isLoading ? (
+        <div className="text-xs text-muted-foreground font-mono">Loading…</div>
+      ) : (
+        <div className="grid grid-cols-7 gap-px flex-1 overflow-hidden">
+          {cells.map((cell, i) => {
+            const eventsOnDay = cell.date ? (eventsByDate[cell.date] ?? []) : [];
+            const isToday = cell.date === todayStr;
+            const isSelected = cell.date === selectedDate;
+            const hasEvents = eventsOnDay.length > 0;
+
+            return (
+              <div
+                key={i}
+                onClick={() => cell.date && handleDayClick(cell.date)}
+                className={cn(
+                  "relative min-h-[44px] rounded p-1 cursor-pointer transition-colors group",
+                  cell.isCurrentMonth ? "hover:bg-accent/60" : "opacity-40 hover:opacity-60 hover:bg-accent/30",
+                  isSelected && "bg-accent ring-1 ring-primary/40",
+                  isToday && !isSelected && "bg-primary/10",
+                )}
+                data-testid={`cell-day-${cell.date}`}
               >
-                {p}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2 pt-1">
-            <Button size="sm" onClick={handleSubmit} disabled={creating} className="h-7 text-xs flex-1" data-testid="button-save-event">
-              {creating ? "Saving..." : "Save Event"}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className="h-7 text-xs" data-testid="button-cancel-event">
-              Cancel
-            </Button>
-          </div>
+                {/* Day number */}
+                <span className={cn(
+                  "block text-center text-[11px] font-mono leading-none mb-0.5",
+                  isToday ? "text-primary font-bold" : cell.isCurrentMonth ? "text-foreground" : "text-muted-foreground",
+                )}>
+                  {cell.day}
+                </span>
+
+                {/* Event dots */}
+                {hasEvents && (
+                  <div className="flex flex-wrap justify-center gap-0.5 mt-0.5">
+                    {eventsOnDay.slice(0, 3).map((ev, j) => (
+                      <div key={j} className={cn("h-1.5 w-1.5 rounded-full flex-shrink-0", PRIORITY_DOT[ev.priority ?? "medium"])} />
+                    ))}
+                    {eventsOnDay.length > 3 && (
+                      <span className="text-[8px] text-muted-foreground font-mono">+{eventsOnDay.length - 3}</span>
+                    )}
+                  </div>
+                )}
+
+                {/* Quick add on hover */}
+                {cell.isCurrentMonth && (
+                  <button
+                    onClick={e => { e.stopPropagation(); cell.date && handleAddOnDay(cell.date); }}
+                    className="absolute bottom-0.5 right-0.5 opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-primary/20 text-muted-foreground hover:text-primary transition-all"
+                    data-testid={`button-add-day-${cell.date}`}
+                  >
+                    <Plus className="h-2.5 w-2.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {isLoading ? (
-        <div className="text-xs text-muted-foreground font-mono">Loading...</div>
-      ) : events.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground font-mono text-center">
-          No events yet.<br />Ask the AI to schedule something<br />or press Add Event.
-        </div>
-      ) : (
-        <div className="flex-1 overflow-y-auto space-y-2">
-          {events.map((ev: Event) => (
-            <div
-              key={ev.id}
-              className={cn("group flex items-start gap-2 rounded-lg border p-3 transition-colors", PRIORITY_BG[ev.priority ?? "medium"])}
-              data-testid={`card-event-${ev.id}`}
-            >
-              <PriorityFlag priority={ev.priority ?? "medium"} />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-mono font-medium text-foreground truncate">{ev.title}</p>
-                <p className="text-xs font-mono text-muted-foreground">
-                  {ev.date}{ev.time ? " · " + ev.time : ""}
-                </p>
-                {ev.description && (
-                  <p className="text-xs font-mono text-muted-foreground mt-0.5 line-clamp-2">{ev.description}</p>
-                )}
+      {/* Selected day events panel */}
+      {selectedDate && (
+        <div className="border-t border-border pt-3 space-y-2 max-h-48 overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-mono font-semibold text-foreground">
+              {new Date(selectedDate + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+            </p>
+            <button onClick={() => handleAddOnDay(selectedDate)} className="text-[10px] font-mono text-primary hover:underline" data-testid="button-add-on-selected">
+              + event
+            </button>
+          </div>
+          {selectedEvents.length === 0 ? (
+            <p className="text-xs text-muted-foreground font-mono">No events this day.</p>
+          ) : (
+            selectedEvents.map((ev: Event) => (
+              <div key={ev.id} className={cn("group flex items-start gap-2 rounded-lg border p-2 transition-colors", PRIORITY_BORDER[ev.priority ?? "medium"])} data-testid={`card-event-${ev.id}`}>
+                <PriorityFlag priority={ev.priority ?? "medium"} />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-mono font-medium text-foreground">{ev.title}</p>
+                  {ev.time && <p className="text-[10px] font-mono text-muted-foreground">{ev.time}</p>}
+                  {ev.description && <p className="text-[10px] font-mono text-muted-foreground mt-0.5 line-clamp-1">{ev.description}</p>}
+                </div>
+                <button
+                  onClick={() => deleteEvent(ev.id)}
+                  className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-all"
+                  data-testid={`button-delete-event-${ev.id}`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
               </div>
-              <button
-                onClick={() => deleteEvent(ev.id)}
-                className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-all"
-                data-testid={`button-delete-event-${ev.id}`}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       )}
     </div>
@@ -168,8 +343,8 @@ function TasksTool() {
     );
   };
 
-  const pending = tasks.filter((t: Task) => !t.completed);
-  const done = tasks.filter((t: Task) => t.completed);
+  const pending = (tasks as Task[]).filter(t => !t.completed);
+  const done = (tasks as Task[]).filter(t => t.completed);
 
   return (
     <div className="flex flex-col h-full">
@@ -187,25 +362,25 @@ function TasksTool() {
             value={form.title}
             onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
             onKeyDown={e => { if (e.key === "Enter") handleSubmit(); }}
+            autoFocus
             className="w-full text-sm bg-transparent border-b border-border outline-none py-1 font-mono text-foreground placeholder:text-muted-foreground"
             data-testid="input-task-title"
           />
-          <div className="flex gap-2 items-center">
-            <input
-              type="date"
-              value={form.dueDate}
-              onChange={e => setForm(f => ({ ...f, dueDate: e.target.value }))}
-              className="flex-1 text-xs bg-transparent border border-border rounded px-2 py-1 font-mono text-foreground outline-none"
-              data-testid="input-task-due"
-            />
-          </div>
+          <input
+            type="date"
+            value={form.dueDate}
+            onChange={e => setForm(f => ({ ...f, dueDate: e.target.value }))}
+            className="w-full text-xs bg-transparent border border-border rounded px-2 py-1 font-mono text-foreground outline-none"
+            data-testid="input-task-due"
+          />
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground font-mono">Priority:</span>
             {(["high", "medium", "low"] as const).map(p => (
               <button
                 key={p}
                 onClick={() => setForm(f => ({ ...f, priority: p }))}
-                className={cn("text-xs font-mono px-2 py-0.5 rounded border transition-colors", form.priority === p ? "border-primary text-primary" : "border-border text-muted-foreground hover:border-primary/50")}
+                className={cn("text-xs font-mono px-2 py-0.5 rounded border transition-colors",
+                  form.priority === p ? "border-primary text-primary" : "border-border text-muted-foreground hover:border-primary/50")}
                 data-testid={`button-task-priority-${p}`}
               >
                 {p}
@@ -214,40 +389,31 @@ function TasksTool() {
           </div>
           <div className="flex gap-2 pt-1">
             <Button size="sm" onClick={handleSubmit} disabled={creating} className="h-7 text-xs flex-1" data-testid="button-save-task">
-              {creating ? "Saving..." : "Save Task"}
+              {creating ? "Saving…" : "Save Task"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className="h-7 text-xs" data-testid="button-cancel-task">
-              Cancel
-            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className="h-7 text-xs" data-testid="button-cancel-task">Cancel</Button>
           </div>
         </div>
       )}
 
       {isLoading ? (
-        <div className="text-xs text-muted-foreground font-mono">Loading...</div>
+        <div className="text-xs text-muted-foreground font-mono">Loading…</div>
       ) : tasks.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground font-mono text-center">
-          No tasks yet.<br />Ask the AI to add a task<br />or press Add Task.
+          No tasks yet.<br />Ask the AI or press Add Task.
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto space-y-1">
           {pending.map((task: Task) => (
-            <div
-              key={task.id}
-              className={cn("group flex items-start gap-2 rounded-lg border p-2.5 transition-colors", PRIORITY_BG[task.priority ?? "medium"])}
-              data-testid={`card-task-${task.id}`}
-            >
+            <div key={task.id} className={cn("group flex items-center gap-2 rounded-lg border p-2.5 transition-colors", PRIORITY_BORDER[task.priority ?? "medium"])} data-testid={`card-task-${task.id}`}>
               <button
                 onClick={() => updateTask({ id: task.id, completed: true })}
-                className="mt-0.5 h-4 w-4 rounded border border-border flex-shrink-0 hover:border-primary transition-colors"
-                title="Mark complete"
+                className="h-4 w-4 rounded border border-border flex-shrink-0 hover:border-primary transition-colors"
                 data-testid={`button-complete-task-${task.id}`}
               />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-mono text-foreground">{task.title}</p>
-                {task.dueDate && (
-                  <p className="text-xs font-mono text-muted-foreground">Due: {task.dueDate}</p>
-                )}
+                {task.dueDate && <p className="text-xs font-mono text-muted-foreground">Due: {task.dueDate}</p>}
               </div>
               <PriorityFlag priority={task.priority ?? "medium"} />
               <button
@@ -263,11 +429,7 @@ function TasksTool() {
             <>
               <p className="text-xs font-mono text-muted-foreground pt-2 pb-1">Completed</p>
               {done.map((task: Task) => (
-                <div
-                  key={task.id}
-                  className="group flex items-center gap-2 rounded-lg border border-border/30 p-2.5 opacity-50 hover:opacity-75 transition-opacity"
-                  data-testid={`card-task-done-${task.id}`}
-                >
+                <div key={task.id} className="group flex items-center gap-2 rounded-lg border border-border/30 p-2.5 opacity-50 hover:opacity-75 transition-opacity" data-testid={`card-task-done-${task.id}`}>
                   <button
                     onClick={() => updateTask({ id: task.id, completed: false })}
                     className="h-4 w-4 rounded border border-border flex-shrink-0 bg-primary/20 flex items-center justify-center"
@@ -313,34 +475,29 @@ function NotesTool() {
     );
   };
 
-  const viewingNote = notes.find((n: Note) => n.id === viewingId);
+  const viewingNote = (notes as Note[]).find(n => n.id === viewingId);
 
   if (viewingNote) {
     return (
       <div className="flex flex-col h-full">
         <div className="flex items-center gap-2 mb-4">
-          <button
-            onClick={() => { setViewingId(null); setEditingNote(null); }}
-            className="p-1 rounded hover:bg-muted text-muted-foreground"
-            data-testid="button-back-notes"
-          >
+          <button onClick={() => { setViewingId(null); setEditingNote(null); }} className="p-1 rounded hover:bg-muted text-muted-foreground" data-testid="button-back-notes">
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <h2 className="font-mono text-sm font-semibold text-foreground truncate flex-1">
+          <div className="flex-1 min-w-0">
             {editingNote ? (
               <input
                 value={editingNote.title}
                 onChange={e => setEditingNote(n => n ? { ...n, title: e.target.value } : n)}
-                className="w-full bg-transparent outline-none border-b border-primary"
+                className="w-full font-mono text-sm font-semibold bg-transparent outline-none border-b border-primary text-foreground"
                 data-testid="input-note-title-edit"
               />
-            ) : viewingNote.title}
-          </h2>
+            ) : (
+              <span className="font-mono text-sm font-semibold text-foreground truncate block">{viewingNote.title}</span>
+            )}
+          </div>
           {editingNote ? (
-            <Button size="sm" className="h-6 text-xs" onClick={() => {
-              updateNote({ id: viewingNote.id, title: editingNote.title, content: editingNote.content });
-              setEditingNote(null);
-            }} data-testid="button-save-note-edit">Save</Button>
+            <Button size="sm" className="h-6 text-xs" onClick={() => { updateNote({ id: viewingNote.id, title: editingNote.title, content: editingNote.content }); setEditingNote(null); }} data-testid="button-save-note-edit">Save</Button>
           ) : (
             <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setEditingNote({ ...viewingNote })} data-testid="button-edit-note">Edit</Button>
           )}
@@ -376,6 +533,7 @@ function NotesTool() {
             placeholder="Note title*"
             value={form.title}
             onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+            autoFocus
             className="w-full text-sm bg-transparent border-b border-border outline-none py-1 font-mono text-foreground placeholder:text-muted-foreground"
             data-testid="input-note-title"
           />
@@ -389,24 +547,22 @@ function NotesTool() {
           />
           <div className="flex gap-2">
             <Button size="sm" onClick={handleSubmit} disabled={creating} className="h-7 text-xs flex-1" data-testid="button-save-note">
-              {creating ? "Saving..." : "Save Note"}
+              {creating ? "Saving…" : "Save Note"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className="h-7 text-xs" data-testid="button-cancel-note">
-              Cancel
-            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className="h-7 text-xs" data-testid="button-cancel-note">Cancel</Button>
           </div>
         </div>
       )}
 
       {isLoading ? (
-        <div className="text-xs text-muted-foreground font-mono">Loading...</div>
+        <div className="text-xs text-muted-foreground font-mono">Loading…</div>
       ) : notes.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground font-mono text-center">
           No notes yet.<br />Ask the AI to save a note<br />or press Add Note.
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto space-y-2">
-          {notes.map((note: Note) => (
+          {(notes as Note[]).map((note) => (
             <div
               key={note.id}
               onClick={() => setViewingId(note.id)}
@@ -451,19 +607,15 @@ export function ToolsPanel({ onClose, initialTool = "calendar" }: ToolsPanelProp
   return (
     <div className="flex h-full w-full bg-background">
       {/* Tools Sidebar */}
-      <div className="w-48 border-r border-border bg-background/50 flex flex-col gap-1 p-2">
-        <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest px-2 pt-1 pb-2">
-          Tools
-        </p>
+      <div className="w-44 border-r border-border bg-background/50 flex flex-col gap-1 p-2">
+        <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest px-2 pt-1 pb-2">Tools</p>
         {TOOLS.map(({ id, label, Icon }) => (
           <button
             key={id}
             onClick={() => setActiveTool(id)}
             className={cn(
               "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-mono transition-colors text-left",
-              activeTool === id
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              activeTool === id ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
             )}
             data-testid={`button-tool-${id}`}
           >
@@ -471,7 +623,6 @@ export function ToolsPanel({ onClose, initialTool = "calendar" }: ToolsPanelProp
             {label}
           </button>
         ))}
-
         <div className="mt-auto">
           <button
             onClick={onClose}
@@ -484,7 +635,7 @@ export function ToolsPanel({ onClose, initialTool = "calendar" }: ToolsPanelProp
       </div>
 
       {/* Tool Content */}
-      <div className="flex-1 overflow-hidden p-6">
+      <div className="flex-1 overflow-hidden p-5 flex flex-col">
         {activeTool === "calendar" && <CalendarTool />}
         {activeTool === "tasks" && <TasksTool />}
         {activeTool === "notes" && <NotesTool />}
