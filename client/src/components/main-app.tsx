@@ -1,13 +1,17 @@
 import { useState, useRef, useEffect } from "react";
 import { useConversations, useCreateConversation, useDeleteConversation, useRenameConversation } from "@/hooks/use-messages";
 import { Button } from "@/components/ui/button";
-import { Plus, MessageSquare, Trash2, Pencil, Check, X } from "lucide-react";
+import { Plus, MessageSquare, Trash2, Pencil, Check, X, Wrench, ChevronDown, ChevronRight, Calendar, CheckSquare, FileText } from "lucide-react";
 import { SettingsDialog } from "@/components/settings-dialog";
 import Home from "@/pages/home";
+import { ToolsPanel } from "@/components/tools-panel";
 import { cn } from "@/lib/utils";
 
+type ActiveView = { type: "conversation"; id: number | null } | { type: "tool"; tool: "calendar" | "tasks" | "notes" };
+
 export default function MainApp() {
-  const [selectedConversationId, setSelectedConversationId] = useState<number | null>(null);
+  const [activeView, setActiveView] = useState<ActiveView>({ type: "conversation", id: null });
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -24,10 +28,9 @@ export default function MainApp() {
   }, [editingId]);
 
   const handleNewChat = () => {
-    const title = `New Chat`;
-    createConversation(title, {
+    createConversation("New Chat", {
       onSuccess: (conversation) => {
-        setSelectedConversationId(conversation.id);
+        setActiveView({ type: "conversation", id: conversation.id });
       },
     });
   };
@@ -56,13 +59,23 @@ export default function MainApp() {
     e.stopPropagation();
     if (deletingId === id) {
       deleteConversation(id);
-      if (selectedConversationId === id) setSelectedConversationId(null);
+      if (activeView.type === "conversation" && activeView.id === id) {
+        setActiveView({ type: "conversation", id: null });
+      }
       setDeletingId(null);
     } else {
       setDeletingId(id);
       setEditingId(null);
     }
   };
+
+  const selectedConversationId = activeView.type === "conversation" ? activeView.id : null;
+
+  const TOOL_ITEMS = [
+    { id: "calendar" as const, label: "Calendar", Icon: Calendar },
+    { id: "tasks" as const, label: "Tasks", Icon: CheckSquare },
+    { id: "notes" as const, label: "Notes", Icon: FileText },
+  ];
 
   return (
     <div className="flex h-screen w-full bg-background">
@@ -78,11 +91,50 @@ export default function MainApp() {
             <Plus className="h-4 w-4" />
             New Chat
           </Button>
+
+          {/* Tools toggle button */}
+          <button
+            onClick={() => setToolsOpen(v => !v)}
+            className={cn(
+              "w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-mono transition-colors",
+              toolsOpen ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+            )}
+            data-testid="button-tools-toggle"
+          >
+            <Wrench className="h-4 w-4" />
+            <span className="flex-1 text-left">Tools</span>
+            {toolsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </button>
+
+          {/* Tool sub-items */}
+          {toolsOpen && (
+            <div className="pl-2 space-y-0.5">
+              {TOOL_ITEMS.map(({ id, label, Icon }) => {
+                const isActive = activeView.type === "tool" && activeView.tool === id;
+                return (
+                  <button
+                    key={id}
+                    onClick={() => setActiveView({ type: "tool", tool: id })}
+                    className={cn(
+                      "w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-mono transition-colors",
+                      isActive ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                    )}
+                    data-testid={`button-open-tool-${id}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <SettingsDialog />
         </div>
 
         {/* Conversations List */}
         <div className="flex-1 overflow-y-auto">
+          <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest px-4 pt-3 pb-1">Chats</p>
           {isLoading ? (
             <div className="p-4 text-xs text-muted-foreground">Loading...</div>
           ) : conversations.length === 0 ? (
@@ -92,7 +144,7 @@ export default function MainApp() {
           ) : (
             <div className="space-y-1 p-2">
               {conversations.map((conv) => {
-                const isSelected = selectedConversationId === conv.id;
+                const isSelected = activeView.type === "conversation" && activeView.id === conv.id;
                 const isEditing = editingId === conv.id;
                 const isDeleting = deletingId === conv.id;
 
@@ -101,7 +153,7 @@ export default function MainApp() {
                     key={conv.id}
                     onClick={() => {
                       if (!isEditing) {
-                        setSelectedConversationId(conv.id);
+                        setActiveView({ type: "conversation", id: conv.id });
                         setDeletingId(null);
                       }
                     }}
@@ -114,7 +166,6 @@ export default function MainApp() {
                   >
                     <MessageSquare className={cn("h-4 w-4 flex-shrink-0", isSelected ? "text-foreground" : "text-muted-foreground")} />
 
-                    {/* Title or inline edit input */}
                     {isEditing ? (
                       <input
                         ref={inputRef}
@@ -138,7 +189,6 @@ export default function MainApp() {
                       </span>
                     )}
 
-                    {/* Action buttons — shown on hover or active state */}
                     {!isEditing && (
                       <div className={cn(
                         "flex items-center gap-0.5 transition-opacity",
@@ -187,7 +237,6 @@ export default function MainApp() {
                       </div>
                     )}
 
-                    {/* Confirm / cancel for rename */}
                     {isEditing && (
                       <div className="flex items-center gap-0.5">
                         <button
@@ -218,7 +267,14 @@ export default function MainApp() {
 
       {/* Main Content */}
       <div className="flex-1 overflow-hidden">
-        <Home conversationId={selectedConversationId} />
+        {activeView.type === "tool" ? (
+          <ToolsPanel
+            initialTool={activeView.tool}
+            onClose={() => setActiveView({ type: "conversation", id: selectedConversationId })}
+          />
+        ) : (
+          <Home conversationId={selectedConversationId} />
+        )}
       </div>
     </div>
   );

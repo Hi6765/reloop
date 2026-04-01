@@ -6,6 +6,58 @@ import { z } from "zod";
 import OpenAI from "openai";
 import mammoth from "mammoth";
 
+const AI_TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "add_calendar_event",
+      description: "Add an event to the user's calendar when they ask you to schedule, remind, or plan something.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Short event title" },
+          date: { type: "string", description: "Date in YYYY-MM-DD format" },
+          time: { type: "string", description: "Time in HH:MM 24h format (optional)" },
+          description: { type: "string", description: "Brief description (optional)" },
+          priority: { type: "string", enum: ["high", "medium", "low"], description: "Event priority" },
+        },
+        required: ["title", "date", "priority"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "add_task",
+      description: "Add a task or to-do item when the user asks to remember, track, or complete something.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Task description" },
+          dueDate: { type: "string", description: "Due date in YYYY-MM-DD format (optional)" },
+          priority: { type: "string", enum: ["high", "medium", "low"], description: "Task priority" },
+        },
+        required: ["title", "priority"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "add_note",
+      description: "Save a note when the user wants to record information, ideas, or important content.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Note title" },
+          content: { type: "string", description: "Full note content" },
+        },
+        required: ["title", "content"],
+      },
+    },
+  },
+];
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -93,7 +145,6 @@ export async function registerRoutes(
           return res.status(201).json(aiMessage);
         } catch (imgErr: any) {
           console.error("Image generation failed:", imgErr?.message);
-          // Fall through to normal chat response on failure
         }
       }
 
@@ -117,17 +168,12 @@ export async function registerRoutes(
               if (file.mimeType.startsWith('image/')) {
                 contentParts.push({
                   type: 'image_url',
-                  image_url: {
-                    url: `data:${file.mimeType};base64,${file.data}`
-                  }
+                  image_url: { url: `data:${file.mimeType};base64,${file.data}` }
                 });
               } else {
                 try {
                   const fileText = Buffer.from(file.data, 'base64').toString('utf-8');
-                  contentParts.push({
-                    type: 'text',
-                    text: `\n\n[File: ${file.filename}]\n${fileText}`
-                  });
+                  contentParts.push({ type: 'text', text: `\n\n[File: ${file.filename}]\n${fileText}` });
                 } catch (err) {
                   console.error(`Failed to decode file ${file.filename}:`, err);
                 }
@@ -147,26 +193,73 @@ export async function registerRoutes(
       const conversation = await storage.getConversation(conversationId);
       const mode = conversation?.mode || "fast";
 
-      const systemPrompt = mode === "deep" 
-        ? "You are a DEEP THINKING ROBOT SHELL. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported."
-        : "You are a FAST ROBOT SHELL interface. Provide concise, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported.";
+      const today = new Date().toISOString().split("T")[0];
+      const systemPrompt = mode === "deep"
+        ? `You are a DEEP THINKING ROBOT SHELL. Today's date is ${today}. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported. You have access to tools: when the user asks to add a calendar event, task, or note — use the appropriate tool function to do so.`
+        : `You are a FAST ROBOT SHELL interface. Today's date is ${today}. Provide concise, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported. You have access to tools: when the user asks to add a calendar event, task, or note — use the appropriate tool function to do so.`;
 
       const completion = await openai.chat.completions.create({
         model: mode === "deep" ? "gpt-4o" : "gpt-4o-mini",
-        messages: [
-            { 
-              role: "system", 
-              content: systemPrompt
-            },
-            ...messagesForAi
-        ],
+        messages: [{ role: "system", content: systemPrompt }, ...messagesForAi],
+        tools: AI_TOOLS,
+        tool_choice: "auto",
       });
 
-      const rawContent = completion.choices[0].message.content || "I apologize, but I couldn't generate a response.";
-      const aiContent = rawContent.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
-      const aiMessage = await storage.createMessage({ role: 'assistant', content: aiContent, fileIds: "", conversationId });
+      let aiContent = "";
+      const responseMessage = completion.choices[0].message;
 
-      // Auto-name the conversation after the first exchange (2 messages: user + assistant)
+      if (responseMessage.tool_calls && responseMessage.tool_calls.length > 0) {
+        const toolResults: OpenAI.Chat.ChatCompletionMessageParam[] = [];
+
+        for (const toolCall of responseMessage.tool_calls) {
+          let resultText = "";
+          try {
+            const args = JSON.parse(toolCall.function.arguments);
+            if (toolCall.function.name === "add_calendar_event") {
+              await storage.createEvent({
+                title: args.title,
+                date: args.date,
+                time: args.time || null,
+                description: args.description || null,
+                priority: args.priority || "medium",
+              });
+              resultText = `Event "${args.title}" added to calendar for ${args.date}${args.time ? " at " + args.time : ""}.`;
+            } else if (toolCall.function.name === "add_task") {
+              await storage.createTask({
+                title: args.title,
+                dueDate: args.dueDate || null,
+                priority: args.priority || "medium",
+                completed: false,
+              });
+              resultText = `Task "${args.title}" added to your task list.`;
+            } else if (toolCall.function.name === "add_note") {
+              await storage.createNote({ title: args.title, content: args.content });
+              resultText = `Note "${args.title}" saved.`;
+            }
+          } catch (err) {
+            resultText = "Tool execution failed.";
+          }
+          toolResults.push({ role: "tool" as const, tool_call_id: toolCall.id, content: resultText });
+        }
+
+        const finalCompletion = await openai.chat.completions.create({
+          model: mode === "deep" ? "gpt-4o" : "gpt-4o-mini",
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...messagesForAi,
+            responseMessage as OpenAI.Chat.ChatCompletionMessageParam,
+            ...toolResults,
+          ],
+        });
+        aiContent = finalCompletion.choices[0].message.content || "Done.";
+      } else {
+        aiContent = responseMessage.content || "I apologize, but I couldn't generate a response.";
+      }
+
+      const cleanedContent = aiContent.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
+      const aiMessage = await storage.createMessage({ role: 'assistant', content: cleanedContent, fileIds: "", conversationId });
+
+      // Auto-name conversation after first exchange
       const allMessages = await storage.getMessages(conversationId);
       if (allMessages.length === 2) {
         try {
@@ -228,13 +321,125 @@ export async function registerRoutes(
   app.get(api.files.get.path, async (req, res) => {
     try {
       const file = await storage.getFile(Number(req.params.id));
-      if (!file) {
-        return res.status(404).json({ message: "File not found" });
-      }
+      if (!file) return res.status(404).json({ message: "File not found" });
       res.json(file);
     } catch (err) {
       console.error('File retrieval error:', err);
       res.status(500).json({ message: "Failed to retrieve file" });
+    }
+  });
+
+  // ── Events ──────────────────────────────────────────────────────────────────
+  app.get("/api/events", async (req, res) => {
+    try {
+      res.json(await storage.getEvents());
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch events" });
+    }
+  });
+
+  app.post("/api/events", async (req, res) => {
+    try {
+      const { title, date, time, description, priority } = req.body;
+      if (!title || !date) return res.status(400).json({ message: "title and date required" });
+      const event = await storage.createEvent({ title, date, time: time || null, description: description || null, priority: priority || "medium" });
+      res.status(201).json(event);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to create event" });
+    }
+  });
+
+  app.patch("/api/events/:id", async (req, res) => {
+    try {
+      await storage.updateEvent(Number(req.params.id), req.body);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update event" });
+    }
+  });
+
+  app.delete("/api/events/:id", async (req, res) => {
+    try {
+      await storage.deleteEvent(Number(req.params.id));
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to delete event" });
+    }
+  });
+
+  // ── Tasks ───────────────────────────────────────────────────────────────────
+  app.get("/api/tasks", async (req, res) => {
+    try {
+      res.json(await storage.getTasks());
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch tasks" });
+    }
+  });
+
+  app.post("/api/tasks", async (req, res) => {
+    try {
+      const { title, dueDate, priority } = req.body;
+      if (!title) return res.status(400).json({ message: "title required" });
+      const task = await storage.createTask({ title, dueDate: dueDate || null, priority: priority || "medium", completed: false });
+      res.status(201).json(task);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to create task" });
+    }
+  });
+
+  app.patch("/api/tasks/:id", async (req, res) => {
+    try {
+      await storage.updateTask(Number(req.params.id), req.body);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update task" });
+    }
+  });
+
+  app.delete("/api/tasks/:id", async (req, res) => {
+    try {
+      await storage.deleteTask(Number(req.params.id));
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to delete task" });
+    }
+  });
+
+  // ── Notes ───────────────────────────────────────────────────────────────────
+  app.get("/api/notes", async (req, res) => {
+    try {
+      res.json(await storage.getNotes());
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch notes" });
+    }
+  });
+
+  app.post("/api/notes", async (req, res) => {
+    try {
+      const { title, content } = req.body;
+      if (!title || !content) return res.status(400).json({ message: "title and content required" });
+      const note = await storage.createNote({ title, content });
+      res.status(201).json(note);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to create note" });
+    }
+  });
+
+  app.patch("/api/notes/:id", async (req, res) => {
+    try {
+      await storage.updateNote(Number(req.params.id), req.body);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update note" });
+    }
+  });
+
+  app.delete("/api/notes/:id", async (req, res) => {
+    try {
+      await storage.deleteNote(Number(req.params.id));
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to delete note" });
     }
   });
 
