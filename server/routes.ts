@@ -73,9 +73,10 @@ export async function registerRoutes(
         text.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
 
       // ── Image generation detection ──────────────────────────────────────────
-      const IMAGE_REGEX = /\b(generate|create|draw|make|design|paint|render|show me|give me)\b.{0,30}\b(image|picture|photo|illustration|artwork|drawing|portrait|landscape|wallpaper|logo|icon|sketch|meme)\b/i;
       const userText = input.content.replace(/\[Real-time Data:.*?\]/gs, "").trim();
-      const isImageRequest = IMAGE_REGEX.test(userText);
+      const hasImageWord = /\b(image|picture|photo|illustration|artwork|drawing|portrait|landscape|wallpaper|logo|icon|sketch|meme)\b/i.test(userText);
+      const hasCreationWord = /\bgen\w*|\bcreat\w*|\bdraw\w*|\bmak\w*|\bdesign\w*|\bpaint\w*|\brender\w*|\bproduc\w*|\bshow\s+me\b|\bgiv\w*\s+me\b/i.test(userText);
+      const isImageRequest = hasImageWord && hasCreationWord;
 
       if (isImageRequest) {
         try {
@@ -102,7 +103,8 @@ export async function registerRoutes(
       for (const m of history) {
         let messageContent: OpenAI.Chat.ChatCompletionContentPart[] | string = stripBracketedPrefixes(m.content);
 
-        if (m.fileIds && m.fileIds.trim()) {
+        // Only attach files to USER messages — OpenAI does not allow image_url in assistant messages
+        if (m.role === 'user' && m.fileIds && m.fileIds.trim()) {
           const fileIds = m.fileIds.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
           
           if (fileIds.length > 0) {
