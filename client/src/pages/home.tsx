@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMessages, useSendMessage, useCreateConversation, useConversations } from "@/hooks/use-messages";
 import { ChatInput } from "@/components/chat-input";
 import { MessageBubble } from "@/components/message-bubble";
@@ -58,6 +58,9 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
   const { mutate: sendMessage, isPending } = useSendMessage(conversationId);
   const { data: conversations = [] } = useConversations();
   const queryClient = useQueryClient();
+
+  // Track the latest AI response directly from mutation success for reliable TTS
+  const [latestAiResponse, setLatestAiResponse] = useState<string | undefined>(undefined);
   
   const currentConversation = conversations.find(c => c.id === conversationId);
   const mode = currentConversation?.mode || "fast";
@@ -71,10 +74,6 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
     queryClient.invalidateQueries({ queryKey: ['/api/conversations'] });
   };
 
-  // Track latest AI response to feed into voice TTS
-  const lastAiMessage = messages.filter(m => m.role === "assistant").at(-1);
-  const latestAiResponse = lastAiMessage?.content;
-
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -84,7 +83,12 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
   }, [messages, isPending]);
 
   const handleSend = (content: string, files?: File[]) => {
-    sendMessage({ content, files });
+    sendMessage({ content, files }, {
+      onSuccess: (aiMsg) => {
+        // Feed the response directly into TTS — more reliable than reactive query update
+        setLatestAiResponse(aiMsg.content);
+      },
+    });
   };
 
   if (isLoading) {

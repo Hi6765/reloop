@@ -72,6 +72,33 @@ export async function registerRoutes(
       const stripBracketedPrefixes = (text: string) =>
         text.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
 
+      // ── Image generation detection ──────────────────────────────────────────
+      const IMAGE_REGEX = /\b(generate|create|draw|make|design|paint|render|show me|give me)\b.{0,30}\b(image|picture|photo|illustration|artwork|drawing|portrait|landscape|wallpaper|logo|icon|sketch|meme)\b/i;
+      const userText = input.content.replace(/\[Real-time Data:.*?\]/gs, "").trim();
+      const isImageRequest = IMAGE_REGEX.test(userText);
+
+      if (isImageRequest) {
+        try {
+          const imgResp = await openai.images.generate({
+            model: "dall-e-3",
+            prompt: userText,
+            n: 1,
+            size: "1024x1024",
+            response_format: "b64_json",
+          });
+          const b64 = imgResp.data[0].b64_json!;
+          const revisedPrompt = imgResp.data[0].revised_prompt || userText;
+          const sizeBytes = Math.round(b64.length * 0.75);
+          const imgFile = await storage.uploadFile({ filename: "generated-image.png", mimeType: "image/png", size: sizeBytes, data: b64 });
+          const caption = `Here is the generated image.\n\n_Prompt: ${revisedPrompt}_`;
+          const aiMessage = await storage.createMessage({ role: 'assistant', content: caption, fileIds: String(imgFile.id), conversationId });
+          return res.status(201).json(aiMessage);
+        } catch (imgErr: any) {
+          console.error("Image generation failed:", imgErr?.message);
+          // Fall through to normal chat response on failure
+        }
+      }
+
       const history = await storage.getMessages(conversationId);
       const messagesForAi: OpenAI.Chat.ChatCompletionMessageParam[] = [];
 

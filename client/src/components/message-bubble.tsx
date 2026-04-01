@@ -3,6 +3,7 @@ import { type Message } from "@shared/schema";
 import { Bot, User } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { motion } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
 
 interface MessageBubbleProps {
   message: Message;
@@ -10,8 +11,24 @@ interface MessageBubbleProps {
   mode?: string;
 }
 
+function useMessageFiles(fileIds: string | null | undefined) {
+  const ids = (fileIds || "").split(",").map(s => s.trim()).filter(Boolean).map(Number).filter(n => !isNaN(n));
+  return useQuery({
+    queryKey: ["/api/files", ...ids],
+    queryFn: async () => {
+      const results = await Promise.all(
+        ids.map(id => fetch(`/api/files/${id}`, { credentials: "include" }).then(r => r.ok ? r.json() : null))
+      );
+      return results.filter(Boolean) as { id: number; filename: string; mimeType: string; data: string }[];
+    },
+    enabled: ids.length > 0,
+  });
+}
+
 export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleProps) {
   const isUser = message.role === "user";
+  const { data: files = [] } = useMessageFiles(message.fileIds);
+  const imageFiles = files.filter(f => f.mimeType.startsWith("image/"));
 
   const getBotStyles = () => {
     if (mode === "deep") {
@@ -33,8 +50,8 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
       <div
         className={cn(
           "flex h-8 w-8 shrink-0 select-none items-center justify-center rounded-full border shadow-sm",
-          isUser 
-            ? "bg-primary text-primary-foreground border-primary" 
+          isUser
+            ? "bg-primary text-primary-foreground border-primary"
             : "bg-background text-foreground border-border"
         )}
       >
@@ -47,8 +64,8 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
       )}>
         <div className={cn(
           "inline-block rounded-2xl px-4 py-3 text-sm shadow-sm markdown-content font-mono",
-          isUser 
-            ? "bg-primary text-primary-foreground rounded-tr-sm" 
+          isUser
+            ? "bg-primary text-primary-foreground rounded-tr-sm"
             : cn("rounded-tl-sm", getBotStyles())
         )}>
           {isUser ? (
@@ -57,11 +74,29 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
             <ReactMarkdown>{message.content}</ReactMarkdown>
           )}
         </div>
-        
-        {/* Timestamp or Status - Optional, keeping minimal */}
-        {/* <div className="text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity px-1">
-          {new Date(message.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </div> */}
+
+        {/* Generated / attached images */}
+        {imageFiles.length > 0 && (
+          <div className={cn("flex flex-wrap gap-2", isUser ? "justify-end" : "justify-start")}>
+            {imageFiles.map(f => (
+              <a
+                key={f.id}
+                href={`data:${f.mimeType};base64,${f.data}`}
+                download={f.filename}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block"
+              >
+                <img
+                  src={`data:${f.mimeType};base64,${f.data}`}
+                  alt={f.filename}
+                  className="max-w-xs rounded-xl border border-border shadow-md hover:scale-[1.02] transition-transform cursor-pointer"
+                  data-testid={`img-generated-${f.id}`}
+                />
+              </a>
+            ))}
+          </div>
+        )}
       </div>
     </motion.div>
   );
