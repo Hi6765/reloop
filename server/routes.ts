@@ -119,13 +119,18 @@ export async function registerRoutes(
       const conversationId = Number(req.params.conversationId);
       const input = api.messages.create.input.parse(req.body);
 
-      await storage.createMessage({ role: 'user', content: input.content, fileIds: input.fileIds || "", conversationId });
+      // ── Extract and strip video length tag before storing user message ────────
+      const videoLengthMatch = input.content.match(/\[VIDEO_LENGTH:(\d+)\]/);
+      const requestedVideoDuration = videoLengthMatch ? parseInt(videoLengthMatch[1]) : null;
+      const cleanedContent = input.content.replace(/\[VIDEO_LENGTH:\d+\]\s*/g, "").trim();
+
+      await storage.createMessage({ role: 'user', content: cleanedContent, fileIds: input.fileIds || "", conversationId });
 
       const stripBracketedPrefixes = (text: string) =>
         text.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
 
       // ── Image generation detection ──────────────────────────────────────────
-      const userText = input.content.replace(/\[Real-time Data:.*?\]/gs, "").trim();
+      const userText = cleanedContent.replace(/\[Real-time Data:.*?\]/gs, "").trim();
       const hasImageWord = /\b(imag\w*|inage|imge|iamge|pictur\w*|photo\w*|illustration\w*|artwork|drawing\w*|portrait\w*|landscape\w*|wallpaper|logo|icon\w*|sketch\w*|meme|visual\w*|graphic\w*|poster\w*|banner\w*|render\w*|art\b)\b/i.test(userText);
       const hasCreationWord = /\bgen\w*|\bcreat\w*|\bdraw\w*|\bmak\w*|\bdesign\w*|\bpaint\w*|\brender\w*|\bproduc\w*|\bshow\s+me\b|\bgiv\w*\s+me\b/i.test(userText);
       const isImageRequest = hasImageWord && hasCreationWord;
@@ -136,35 +141,55 @@ export async function registerRoutes(
 
       if (isVideoRequest) {
         try {
-          // Ask AI to generate 5 distinct scene descriptions for a cinematic slideshow
-          let scenes: string[] = [];
-          try {
-            const sceneRes = await openai.chat.completions.create({
-              model: "gpt-4o-mini",
-              messages: [
-                {
-                  role: "system",
-                  content: `You are a cinematic director. The user wants a 60-second video. 
-Break it into exactly 5 scenes (each ~12 seconds). For each scene write a vivid, detailed image prompt that captures a distinct visual moment.
-Return ONLY a valid JSON array of 5 strings. Example: ["Scene 1 prompt", "Scene 2 prompt", ...]`,
-                },
-                { role: "user", content: userText },
-              ],
-              max_tokens: 500,
-            });
-            const raw = sceneRes.choices[0].message.content?.trim() || "[]";
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) scenes = parsed.slice(0, 5);
-          } catch (_) {}
+          // Determine total duration and scene count
+          // Priority: explicit tag > natural language in text > default 15s
+          let totalDuration = requestedVideoDuration;
+          if (!totalDuration) {
+            const nlMatch = userText.match(/(\d+)\s*[-–]?\s*second/i);
+            if (nlMatch) totalDuration = Math.min(60, Math.max(1, parseInt(nlMatch[1])));
+          }
+          if (!totalDuration) totalDuration = 15;
 
-          // Fallback: generate 5 variations of the original prompt
-          if (scenes.length < 2) {
-            scenes = Array.from({ length: 5 }, (_, i) =>
-              `${userText}, cinematic scene ${i + 1}, dramatic lighting, 4k`
+          // Fewer scenes = faster generation; scale with duration
+          const numScenes = totalDuration <= 2 ? 1
+            : totalDuration <= 10 ? 2
+            : totalDuration <= 20 ? 3
+            : totalDuration <= 40 ? 4
+            : 5;
+          const sceneDuration = Math.round(totalDuration / numScenes);
+
+          // Generate scene descriptions (skip AI for 1-scene videos — instant)
+          let scenes: string[] = [];
+          if (numScenes === 1) {
+            scenes = [`${userText}, cinematic, dramatic lighting, 4k, photorealistic`];
+          } else {
+            try {
+              const sceneRes = await openai.chat.completions.create({
+                model: "gpt-4o-mini",
+                messages: [
+                  {
+                    role: "system",
+                    content: `You are a cinematic director. Break the user's video concept into exactly ${numScenes} distinct scenes.
+For each scene write one vivid image prompt (max 20 words). Return ONLY a valid JSON array of ${numScenes} strings.`,
+                  },
+                  { role: "user", content: userText },
+                ],
+                max_tokens: numScenes * 60,
+              });
+              const raw = sceneRes.choices[0].message.content?.trim() || "[]";
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) scenes = parsed.slice(0, numScenes);
+            } catch (_) {}
+          }
+
+          // Fallback if AI failed
+          if (scenes.length < numScenes) {
+            scenes = Array.from({ length: numScenes }, (_, i) =>
+              `${userText}, scene ${i + 1} of ${numScenes}, cinematic, 4k`
             );
           }
 
-          // Build Pollinations image URLs for each scene (landscape 16:9)
+          // Build Pollinations image URLs (landscape 16:9)
           const imageUrls = scenes.map(scene => {
             const seed = Math.floor(Math.random() * 999999);
             return `https://image.pollinations.ai/prompt/${encodeURIComponent(scene)}?width=1280&height=720&nologo=true&seed=${seed}`;
@@ -174,11 +199,12 @@ Return ONLY a valid JSON array of 5 strings. Example: ["Scene 1 prompt", "Scene 
             filename: "generated-video.json",
             mimeType: "video/slideshow",
             size: 0,
-            data: JSON.stringify({ urls: imageUrls, sceneDuration: 12 }),
+            data: JSON.stringify({ urls: imageUrls, sceneDuration, totalDuration }),
           });
+          const durationLabel = totalDuration < 60 ? `${totalDuration}-second` : "60-second";
           const aiMessage = await storage.createMessage({
             role: 'assistant',
-            content: "Here is your AI-generated 60-second video — 5 cinematic scenes, 12 seconds each. Press play to begin.",
+            content: `Here is your AI-generated ${durationLabel} video — ${numScenes} cinematic scene${numScenes > 1 ? "s" : ""}, ${sceneDuration}s each. Press play to begin.`,
             fileIds: String(videoFile.id),
             conversationId,
           });

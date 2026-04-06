@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useMessages, useSendMessage, useCreateConversation, useConversations } from "@/hooks/use-messages";
 import { ChatInput } from "@/components/chat-input";
 import { MessageBubble } from "@/components/message-bubble";
-import { Bot, Sparkles } from "lucide-react";
+import { Bot, Sparkles, Clapperboard } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "@/lib/utils";
+
+const VIDEO_DURATIONS = [1, 2, 5, 10, 15, 30, 45, 60] as const;
+type VideoDuration = typeof VIDEO_DURATIONS[number];
 
 interface HomeProps {
   conversationId: number | null;
@@ -61,6 +65,8 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
 
   // Track the latest AI response directly from mutation success for reliable TTS
   const [latestAiResponse, setLatestAiResponse] = useState<string | undefined>(undefined);
+  const [videoDuration, setVideoDuration] = useState<VideoDuration>(15);
+  const [showVideoOptions, setShowVideoOptions] = useState(false);
   
   const currentConversation = conversations.find(c => c.id === conversationId);
   const mode = currentConversation?.mode || "fast";
@@ -83,9 +89,10 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
   }, [messages, isPending]);
 
   const handleSend = (content: string, files?: File[]) => {
-    sendMessage({ content, files }, {
+    // Always include video duration so server can use it if this is a video request
+    const taggedContent = `[VIDEO_LENGTH:${videoDuration}] ${content}`;
+    sendMessage({ content: taggedContent, files }, {
       onSuccess: (aiMsg) => {
-        // Feed the response directly into TTS — more reliable than reactive query update
         setLatestAiResponse(aiMsg.content);
       },
     });
@@ -200,7 +207,45 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
       </main>
 
       <footer className="w-full bg-background/80 backdrop-blur-lg pb-6 pt-2 px-4 z-10">
-        <div className="max-w-3xl mx-auto">
+        <div className="max-w-3xl mx-auto space-y-1.5">
+          {/* Video duration selector */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowVideoOptions(v => !v)}
+              className={cn(
+                "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border transition-colors",
+                showVideoOptions
+                  ? "border-primary/60 text-primary bg-primary/10"
+                  : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+              )}
+              data-testid="button-video-duration-toggle"
+              title="Video length"
+            >
+              <Clapperboard className="h-3 w-3" />
+              Video: {videoDuration}s
+            </button>
+
+            {showVideoOptions && (
+              <div className="flex items-center gap-1 flex-wrap">
+                {VIDEO_DURATIONS.map(d => (
+                  <button
+                    key={d}
+                    onClick={() => { setVideoDuration(d); setShowVideoOptions(false); }}
+                    className={cn(
+                      "px-2 py-0.5 rounded text-[11px] font-mono border transition-colors",
+                      d === videoDuration
+                        ? "border-primary text-primary bg-primary/10"
+                        : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                    )}
+                    data-testid={`button-video-duration-${d}`}
+                  >
+                    {d}s
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <ChatInput 
             onSend={handleSend} 
             isLoading={isPending} 
