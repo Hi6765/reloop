@@ -28,7 +28,7 @@ function useMessageFiles(fileIds: string | null | undefined) {
 export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleProps) {
   const isUser = message.role === "user";
   const { data: files = [] } = useMessageFiles(message.fileIds);
-  const imageFiles = files.filter(f => f.mimeType.startsWith("image/"));
+  const imageFiles = files.filter(f => f.mimeType.startsWith("image/") || f.mimeType === "image/url-ref");
 
   const getBotStyles = () => {
     if (mode === "deep") {
@@ -78,23 +78,29 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
         {/* Generated / attached images */}
         {imageFiles.length > 0 && (
           <div className={cn("flex flex-wrap gap-2", isUser ? "justify-end" : "justify-start")}>
-            {imageFiles.map(f => (
-              <a
-                key={f.id}
-                href={`data:${f.mimeType};base64,${f.data}`}
-                download={f.filename}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block"
-              >
-                <img
-                  src={`data:${f.mimeType};base64,${f.data}`}
-                  alt={f.filename}
-                  className="max-w-xs rounded-xl border border-border shadow-md hover:scale-[1.02] transition-transform cursor-pointer"
-                  data-testid={`img-generated-${f.id}`}
-                />
-              </a>
-            ))}
+            {imageFiles.map(f => {
+              const isUrlRef = f.mimeType === "image/url-ref";
+              const src = isUrlRef ? f.data : `data:${f.mimeType};base64,${f.data}`;
+              const href = isUrlRef ? f.data : `data:${f.mimeType};base64,${f.data}`;
+              return (
+                <a
+                  key={f.id}
+                  href={href}
+                  download={isUrlRef ? undefined : f.filename}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block"
+                >
+                  <img
+                    src={src}
+                    alt={f.filename}
+                    className="max-w-xs rounded-xl border border-border shadow-md hover:scale-[1.02] transition-transform cursor-pointer"
+                    data-testid={`img-generated-${f.id}`}
+                    loading="lazy"
+                  />
+                </a>
+              );
+            })}
           </div>
         )}
       </div>

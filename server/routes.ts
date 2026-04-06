@@ -132,16 +132,38 @@ export async function registerRoutes(
 
       if (isImageRequest) {
         try {
-          const encodedPrompt = encodeURIComponent(userText);
-          const pollUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&nologo=true&enhance=true`;
-          const imgFetch = await fetch(pollUrl);
-          if (!imgFetch.ok) throw new Error(`Pollinations returned ${imgFetch.status}`);
-          const arrayBuf = await imgFetch.arrayBuffer();
-          const b64 = Buffer.from(arrayBuf).toString("base64");
-          const sizeBytes = arrayBuf.byteLength;
-          const imgFile = await storage.uploadFile({ filename: "generated-image.jpg", mimeType: "image/jpeg", size: sizeBytes, data: b64 });
-          const caption = `Here is your generated image.`;
-          const aiMessage = await storage.createMessage({ role: 'assistant', content: caption, fileIds: String(imgFile.id), conversationId });
+          // Build an enhanced prompt via OpenAI first (makes images much better)
+          let finalPrompt = userText;
+          try {
+            const promptEnhance = await openai.chat.completions.create({
+              model: "gpt-4o-mini",
+              messages: [
+                { role: "system", content: "You are an expert image prompt engineer. Convert the user request into a vivid, detailed image generation prompt in 1-2 sentences. Only output the prompt, nothing else." },
+                { role: "user", content: userText },
+              ],
+              max_tokens: 120,
+            });
+            finalPrompt = promptEnhance.choices[0].message.content?.trim() || userText;
+          } catch (_) {}
+
+          // Return the URL directly — browser loads the image itself (no slow server-side download)
+          const encodedPrompt = encodeURIComponent(finalPrompt);
+          const seed = Math.floor(Math.random() * 999999);
+          const pollUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&nologo=true&seed=${seed}`;
+
+          // Store the URL as a reference (mimeType "image/url-ref", data = URL)
+          const imgFile = await storage.uploadFile({
+            filename: "generated-image.jpg",
+            mimeType: "image/url-ref",
+            size: 0,
+            data: pollUrl,
+          });
+          const aiMessage = await storage.createMessage({
+            role: 'assistant',
+            content: "Here is your generated image.",
+            fileIds: String(imgFile.id),
+            conversationId,
+          });
           return res.status(201).json(aiMessage);
         } catch (imgErr: any) {
           console.error("Image generation failed:", imgErr?.message);
