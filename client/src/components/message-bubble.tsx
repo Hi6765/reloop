@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { type Message } from "@shared/schema";
-import { Bot, User, RefreshCw, ImageOff } from "lucide-react";
+import { Bot, User, RefreshCw, ImageOff, VideoOff } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
@@ -65,10 +65,52 @@ function GeneratedImage({ src, id }: { src: string; id: number }) {
   );
 }
 
+function GeneratedVideo({ src, id }: { src: string; id: number }) {
+  const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
+  const [retryKey, setRetryKey] = useState(0);
+
+  return (
+    <div className="relative max-w-sm">
+      {status === "loading" && (
+        <div className="w-80 h-48 rounded-xl border border-border bg-black/60 flex flex-col items-center justify-center gap-2 text-blue-400 font-mono text-xs">
+          <div className="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+          <span>Rendering video…</span>
+          <span className="text-muted-foreground text-[10px]">This may take 30–60 seconds</span>
+        </div>
+      )}
+      {status === "error" && (
+        <div className="w-80 h-48 rounded-xl border border-red-900 bg-black/60 flex flex-col items-center justify-center gap-3 text-red-400 font-mono text-xs p-4">
+          <VideoOff className="w-8 h-8 opacity-60" />
+          <span className="text-center">Video failed to load</span>
+          <button
+            onClick={() => { setStatus("loading"); setRetryKey(k => k + 1); }}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-800 hover:bg-red-900/30 transition-colors"
+          >
+            <RefreshCw className="w-3 h-3" /> Retry
+          </button>
+        </div>
+      )}
+      <video
+        key={retryKey}
+        src={src}
+        controls
+        className={cn(
+          "max-w-sm rounded-xl border border-border shadow-md",
+          status !== "loaded" ? "hidden" : "block"
+        )}
+        data-testid={`video-generated-${id}`}
+        onCanPlay={() => setStatus("loaded")}
+        onError={() => setStatus("error")}
+      />
+    </div>
+  );
+}
+
 export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleProps) {
   const isUser = message.role === "user";
   const { data: files = [] } = useMessageFiles(message.fileIds);
   const imageFiles = files.filter(f => f.mimeType.startsWith("image/") || f.mimeType === "image/url-ref");
+  const videoFiles = files.filter(f => f.mimeType === "video/url-ref");
 
   const getBotStyles = () => {
     if (mode === "deep") {
@@ -114,6 +156,15 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
             <ReactMarkdown>{message.content}</ReactMarkdown>
           )}
         </div>
+
+        {/* Generated videos */}
+        {videoFiles.length > 0 && (
+          <div className={cn("flex flex-wrap gap-2", isUser ? "justify-end" : "justify-start")}>
+            {videoFiles.map(f => (
+              <GeneratedVideo key={f.id} src={f.data} id={f.id} />
+            ))}
+          </div>
+        )}
 
         {/* Generated / attached images */}
         {imageFiles.length > 0 && (

@@ -130,6 +130,47 @@ export async function registerRoutes(
       const hasCreationWord = /\bgen\w*|\bcreat\w*|\bdraw\w*|\bmak\w*|\bdesign\w*|\bpaint\w*|\brender\w*|\bproduc\w*|\bshow\s+me\b|\bgiv\w*\s+me\b/i.test(userText);
       const isImageRequest = hasImageWord && hasCreationWord;
 
+      // ── Video generation detection (must check before image) ────────────────
+      const hasVideoWord = /\b(video\w*|movie\w*|clip\w*|animat\w*|film\w*|footage\w*|reel\w*)\b/i.test(userText);
+      const isVideoRequest = hasVideoWord && hasCreationWord;
+
+      if (isVideoRequest) {
+        try {
+          let finalPrompt = userText;
+          try {
+            const promptEnhance = await openai.chat.completions.create({
+              model: "gpt-4o-mini",
+              messages: [
+                { role: "system", content: "You are an expert video prompt engineer. Convert the user request into a vivid, cinematic, detailed video generation prompt in 1-2 sentences. Only output the prompt, nothing else." },
+                { role: "user", content: userText },
+              ],
+              max_tokens: 150,
+            });
+            finalPrompt = promptEnhance.choices[0].message.content?.trim() || userText;
+          } catch (_) {}
+
+          const encodedPrompt = encodeURIComponent(finalPrompt);
+          const seed = Math.floor(Math.random() * 999999);
+          const videoUrl = `https://video.pollinations.ai/prompt/${encodedPrompt}?duration=60&width=1280&height=720&seed=${seed}&nologo=true`;
+
+          const videoFile = await storage.uploadFile({
+            filename: "generated-video.mp4",
+            mimeType: "video/url-ref",
+            size: 0,
+            data: videoUrl,
+          });
+          const aiMessage = await storage.createMessage({
+            role: 'assistant',
+            content: "Here is your generated video. It may take a moment to load while it renders.",
+            fileIds: String(videoFile.id),
+            conversationId,
+          });
+          return res.status(201).json(aiMessage);
+        } catch (videoErr: any) {
+          console.error("Video generation failed:", videoErr?.message);
+        }
+      }
+
       if (isImageRequest) {
         try {
           // Build an enhanced prompt via OpenAI first (makes images much better)

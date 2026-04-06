@@ -1,13 +1,13 @@
 import { useState, useRef, useEffect } from "react";
 import { useConversations, useCreateConversation, useDeleteConversation, useRenameConversation } from "@/hooks/use-messages";
 import { Button } from "@/components/ui/button";
-import { Plus, MessageSquare, Trash2, Pencil, Check, X, Wrench, ChevronDown, ChevronRight, Calendar, CheckSquare, FileText } from "lucide-react";
+import { Plus, MessageSquare, Trash2, Pencil, Check, X, Wrench, ChevronDown, ChevronRight, Calendar, CheckSquare, FileText, Timer, Calculator } from "lucide-react";
 import { SettingsDialog } from "@/components/settings-dialog";
 import Home from "@/pages/home";
 import { ToolsPanel } from "@/components/tools-panel";
 import { cn } from "@/lib/utils";
 
-type ActiveView = { type: "conversation"; id: number | null } | { type: "tool"; tool: "calendar" | "tasks" | "notes" };
+type ActiveView = { type: "conversation"; id: number | null } | { type: "tool"; tool: "calendar" | "tasks" | "notes" | "timer" | "calculator" };
 
 export default function MainApp() {
   const [activeView, setActiveView] = useState<ActiveView>({ type: "conversation", id: null });
@@ -75,6 +75,8 @@ export default function MainApp() {
     { id: "calendar" as const, label: "Calendar", Icon: Calendar },
     { id: "tasks" as const, label: "Tasks", Icon: CheckSquare },
     { id: "notes" as const, label: "Notes", Icon: FileText },
+    { id: "timer" as const, label: "Timer", Icon: Timer },
+    { id: "calculator" as const, label: "Calculator", Icon: Calculator },
   ];
 
   return (

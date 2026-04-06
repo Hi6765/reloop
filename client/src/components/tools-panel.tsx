@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   Calendar, CheckSquare, FileText, Plus, Trash2, X, ChevronLeft,
-  ChevronRight, Flag, ChevronsLeft, ChevronsRight,
+  ChevronRight, Flag, ChevronsLeft, ChevronsRight, Timer, Calculator,
+  Play, Pause, RotateCcw, StopCircle,
 } from "lucide-react";
 import {
   useEvents, useCreateEvent, useDeleteEvent,
@@ -12,7 +13,7 @@ import {
 } from "@/hooks/use-tools";
 import type { Event, Task, Note } from "@shared/schema";
 
-type ToolView = "calendar" | "tasks" | "notes";
+type ToolView = "calendar" | "tasks" | "notes" | "timer" | "calculator";
 
 const PRIORITY_COLORS: Record<string, string> = {
   high: "text-red-500",
@@ -589,6 +590,312 @@ function NotesTool() {
   );
 }
 
+// ── Timer Tool ───────────────────────────────────────────────────────────────
+function TimerTool() {
+  const [mode, setMode] = useState<"countdown" | "stopwatch">("countdown");
+
+  // Countdown
+  const [cdHours, setCdHours] = useState(0);
+  const [cdMinutes, setCdMinutes] = useState(5);
+  const [cdSeconds, setCdSeconds] = useState(0);
+  const [cdRemaining, setCdRemaining] = useState<number | null>(null);
+  const [cdRunning, setCdRunning] = useState(false);
+  const cdRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Stopwatch
+  const [swElapsed, setSwElapsed] = useState(0);
+  const [swRunning, setSwRunning] = useState(false);
+  const [swLaps, setSwLaps] = useState<number[]>([]);
+  const swRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fmtTime = (secs: number) => {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    return h > 0
+      ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+      : `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  // Countdown logic
+  const cdStart = () => {
+    const total = cdHours * 3600 + cdMinutes * 60 + cdSeconds;
+    if (total <= 0) return;
+    const startVal = cdRemaining ?? total;
+    setCdRemaining(startVal);
+    setCdRunning(true);
+    cdRef.current = setInterval(() => {
+      setCdRemaining(prev => {
+        if (prev === null || prev <= 1) {
+          clearInterval(cdRef.current!);
+          setCdRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+  const cdPause = () => { clearInterval(cdRef.current!); setCdRunning(false); };
+  const cdReset = () => { clearInterval(cdRef.current!); setCdRunning(false); setCdRemaining(null); };
+
+  // Stopwatch logic
+  const swStart = () => {
+    setSwRunning(true);
+    swRef.current = setInterval(() => setSwElapsed(e => e + 1), 1000);
+  };
+  const swPause = () => { clearInterval(swRef.current!); setSwRunning(false); };
+  const swReset = () => { clearInterval(swRef.current!); setSwRunning(false); setSwElapsed(0); setSwLaps([]); };
+  const swLap = () => setSwLaps(prev => [...prev, swElapsed]);
+
+  useEffect(() => () => { clearInterval(cdRef.current!); clearInterval(swRef.current!); }, []);
+
+  const cdTotal = cdHours * 3600 + cdMinutes * 60 + cdSeconds;
+  const cdDisplay = cdRemaining !== null ? cdRemaining : cdTotal;
+  const cdProgress = cdTotal > 0 ? (cdDisplay / cdTotal) : 1;
+  const cdDone = cdRemaining === 0;
+
+  return (
+    <div className="flex flex-col gap-4 h-full">
+      <div className="flex gap-2">
+        {(["countdown", "stopwatch"] as const).map(m => (
+          <button key={m} onClick={() => setMode(m)}
+            className={cn("flex-1 py-1.5 rounded-lg text-xs font-mono border transition-colors capitalize",
+              mode === m ? "border-primary text-primary bg-primary/10" : "border-border text-muted-foreground hover:border-primary/50"
+            )}>
+            {m}
+          </button>
+        ))}
+      </div>
+
+      {mode === "countdown" ? (
+        <div className="flex flex-col items-center gap-6 flex-1">
+          {/* Ring */}
+          <div className="relative w-40 h-40">
+            <svg className="w-40 h-40 -rotate-90" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="8" className="text-border" />
+              <circle cx="50" cy="50" r="44" fill="none" strokeWidth="8"
+                strokeDasharray={`${2 * Math.PI * 44}`}
+                strokeDashoffset={`${2 * Math.PI * 44 * (1 - cdProgress)}`}
+                className={cn("transition-all duration-1000", cdDone ? "text-red-500" : "text-primary")}
+                stroke="currentColor" strokeLinecap="round"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className={cn("text-3xl font-mono font-bold tabular-nums", cdDone && "text-red-500 animate-pulse")}>
+                {fmtTime(cdDisplay)}
+              </span>
+              {cdDone && <span className="text-xs text-red-500 font-mono animate-pulse">DONE!</span>}
+            </div>
+          </div>
+
+          {/* Input */}
+          {!cdRunning && cdRemaining === null && (
+            <div className="flex gap-2 items-center">
+              {[{ val: cdHours, set: setCdHours, max: 23, label: "h" },
+                { val: cdMinutes, set: setCdMinutes, max: 59, label: "m" },
+                { val: cdSeconds, set: setCdSeconds, max: 59, label: "s" }].map(({ val, set, max, label }) => (
+                <div key={label} className="flex flex-col items-center gap-0.5">
+                  <input type="number" min={0} max={max} value={val}
+                    onChange={e => set(Math.min(max, Math.max(0, Number(e.target.value))))}
+                    className="w-14 text-center text-sm font-mono bg-background border border-border rounded px-1 py-1 outline-none focus:border-primary"
+                    data-testid={`input-timer-${label}`}
+                  />
+                  <span className="text-[10px] text-muted-foreground font-mono">{label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            {!cdRunning ? (
+              <Button size="sm" onClick={cdStart} disabled={cdDone && cdRemaining === 0} className="gap-1 text-xs">
+                <Play className="h-3 w-3" />{cdRemaining !== null && cdRemaining > 0 ? "Resume" : "Start"}
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={cdPause} className="gap-1 text-xs">
+                <Pause className="h-3 w-3" /> Pause
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={cdReset} className="gap-1 text-xs">
+              <RotateCcw className="h-3 w-3" /> Reset
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-6 flex-1">
+          <div className="relative w-40 h-40">
+            <svg className="w-40 h-40 -rotate-90" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="8" className="text-border" />
+              <circle cx="50" cy="50" r="44" fill="none" strokeWidth="8"
+                strokeDasharray={`${2 * Math.PI * 44}`}
+                strokeDashoffset={`${2 * Math.PI * 44 * (1 - (swElapsed % 60) / 60)}`}
+                className="text-primary transition-all duration-1000"
+                stroke="currentColor" strokeLinecap="round"
+              />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="text-3xl font-mono font-bold tabular-nums">{fmtTime(swElapsed)}</span>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            {!swRunning ? (
+              <Button size="sm" onClick={swStart} className="gap-1 text-xs">
+                <Play className="h-3 w-3" /> {swElapsed > 0 ? "Resume" : "Start"}
+              </Button>
+            ) : (
+              <>
+                <Button size="sm" variant="outline" onClick={swPause} className="gap-1 text-xs">
+                  <Pause className="h-3 w-3" /> Pause
+                </Button>
+                <Button size="sm" variant="outline" onClick={swLap} className="gap-1 text-xs">
+                  <StopCircle className="h-3 w-3" /> Lap
+                </Button>
+              </>
+            )}
+            <Button size="sm" variant="ghost" onClick={swReset} className="gap-1 text-xs">
+              <RotateCcw className="h-3 w-3" /> Reset
+            </Button>
+          </div>
+
+          {swLaps.length > 0 && (
+            <div className="w-full max-w-xs space-y-1">
+              <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">Laps</p>
+              <div className="max-h-40 overflow-y-auto space-y-1">
+                {swLaps.map((lap, i) => (
+                  <div key={i} className="flex justify-between text-xs font-mono px-2 py-1 rounded bg-accent/30">
+                    <span className="text-muted-foreground">Lap {i + 1}</span>
+                    <span>{fmtTime(lap)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Calculator Tool ───────────────────────────────────────────────────────────
+function CalculatorTool() {
+  const [display, setDisplay] = useState("0");
+  const [expression, setExpression] = useState("");
+  const [history, setHistory] = useState<{ expr: string; result: string }[]>([]);
+  const [justEvaluated, setJustEvaluated] = useState(false);
+
+  const handleKey = useCallback((key: string) => {
+    if (key === "C") {
+      setDisplay("0");
+      setExpression("");
+      setJustEvaluated(false);
+      return;
+    }
+    if (key === "⌫") {
+      setDisplay(prev => (prev.length > 1 ? prev.slice(0, -1) : "0"));
+      if (justEvaluated) { setExpression(""); setJustEvaluated(false); }
+      return;
+    }
+    if (key === "=") {
+      try {
+        const expr = expression + display;
+        // Safe eval using Function
+        const result = String(Function(`"use strict"; return (${expr.replace(/×/g, "*").replace(/÷/g, "/")})`)());
+        setHistory(h => [{ expr, result }, ...h].slice(0, 10));
+        setExpression("");
+        setDisplay(result);
+        setJustEvaluated(true);
+      } catch {
+        setDisplay("Error");
+        setExpression("");
+        setJustEvaluated(true);
+      }
+      return;
+    }
+    const ops = ["+", "-", "×", "÷"];
+    if (ops.includes(key)) {
+      setExpression(prev => prev + (justEvaluated ? display : display) + key);
+      setDisplay("0");
+      setJustEvaluated(false);
+      return;
+    }
+    if (key === ".") {
+      if (justEvaluated) { setDisplay("0."); setExpression(""); setJustEvaluated(false); return; }
+      if (!display.includes(".")) setDisplay(d => d + ".");
+      return;
+    }
+    if (key === "+/-") { setDisplay(d => d.startsWith("-") ? d.slice(1) : (d === "0" ? "0" : "-" + d)); return; }
+    if (key === "%") { setDisplay(d => String(parseFloat(d) / 100)); return; }
+    // Number
+    if (justEvaluated) { setDisplay(key); setExpression(""); setJustEvaluated(false); return; }
+    setDisplay(prev => prev === "0" ? key : prev + key);
+  }, [display, expression, justEvaluated]);
+
+  const KEYS = [
+    ["C", "+/-", "%", "÷"],
+    ["7", "8", "9", "×"],
+    ["4", "5", "6", "-"],
+    ["1", "2", "3", "+"],
+    ["0", ".", "⌫", "="],
+  ];
+
+  const isOp = (k: string) => ["÷", "×", "-", "+", "="].includes(k);
+  const isGray = (k: string) => ["C", "+/-", "%", "⌫"].includes(k);
+
+  return (
+    <div className="flex flex-col gap-3 max-w-xs mx-auto w-full">
+      {/* Display */}
+      <div className="bg-black border border-border rounded-xl p-4 text-right">
+        <div className="text-xs text-muted-foreground font-mono h-4 truncate">{expression}</div>
+        <div className="text-3xl font-mono font-bold text-foreground truncate tabular-nums" data-testid="calculator-display">
+          {display}
+        </div>
+      </div>
+
+      {/* Keypad */}
+      <div className="grid grid-cols-4 gap-2">
+        {KEYS.flat().map((key, i) => (
+          <button
+            key={i}
+            onClick={() => handleKey(key)}
+            className={cn(
+              "rounded-xl py-3 text-base font-mono font-semibold transition-all active:scale-95",
+              key === "0" ? "" : "",
+              isOp(key) ? "bg-primary text-primary-foreground hover:bg-primary/90" :
+              isGray(key) ? "bg-accent text-foreground hover:bg-accent/80" :
+              "bg-background border border-border text-foreground hover:bg-accent/50"
+            )}
+            data-testid={`button-calc-${key}`}
+          >
+            {key}
+          </button>
+        ))}
+      </div>
+
+      {/* History */}
+      {history.length > 0 && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">History</p>
+            <button onClick={() => setHistory([])} className="text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors">
+              Clear
+            </button>
+          </div>
+          <div className="max-h-32 overflow-y-auto space-y-0.5">
+            {history.map((h, i) => (
+              <div key={i} className="flex justify-between items-center text-xs font-mono px-2 py-1 rounded bg-accent/30 cursor-pointer hover:bg-accent/60"
+                onClick={() => { setDisplay(h.result); setExpression(""); setJustEvaluated(true); }}>
+                <span className="text-muted-foreground truncate">{h.expr}</span>
+                <span className="ml-2 font-semibold">{h.result}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main ToolsPanel ──────────────────────────────────────────────────────────
 interface ToolsPanelProps {
   onClose: () => void;
@@ -599,6 +906,8 @@ const TOOLS = [
   { id: "calendar" as ToolView, label: "Calendar", Icon: Calendar },
   { id: "tasks" as ToolView, label: "Tasks", Icon: CheckSquare },
   { id: "notes" as ToolView, label: "Notes", Icon: FileText },
+  { id: "timer" as ToolView, label: "Timer", Icon: Timer },
+  { id: "calculator" as ToolView, label: "Calculator", Icon: Calculator },
 ];
 
 export function ToolsPanel({ onClose, initialTool = "calendar" }: ToolsPanelProps) {
@@ -635,10 +944,12 @@ export function ToolsPanel({ onClose, initialTool = "calendar" }: ToolsPanelProp
       </div>
 
       {/* Tool Content */}
-      <div className="flex-1 overflow-hidden p-5 flex flex-col">
+      <div className="flex-1 overflow-y-auto p-5 flex flex-col">
         {activeTool === "calendar" && <CalendarTool />}
         {activeTool === "tasks" && <TasksTool />}
         {activeTool === "notes" && <NotesTool />}
+        {activeTool === "timer" && <TimerTool />}
+        {activeTool === "calculator" && <CalculatorTool />}
       </div>
     </div>
   );
