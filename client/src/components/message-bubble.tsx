@@ -1,10 +1,10 @@
 import { cn } from "@/lib/utils";
 import { type Message } from "@shared/schema";
-import { Bot, User, RefreshCw, ImageOff, VideoOff } from "lucide-react";
+import { Bot, User, RefreshCw, ImageOff, Play, Pause, SkipBack, SkipForward } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 interface MessageBubbleProps {
   message: Message;
@@ -65,43 +65,132 @@ function GeneratedImage({ src, id }: { src: string; id: number }) {
   );
 }
 
-function GeneratedVideo({ src, id }: { src: string; id: number }) {
-  const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
-  const [retryKey, setRetryKey] = useState(0);
+function VideoSlideshow({ data, id }: { data: string; id: number }) {
+  const { urls, sceneDuration } = JSON.parse(data) as { urls: string[]; sceneDuration: number };
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [loaded, setLoaded] = useState<Set<number>>(new Set());
+  const [secondsIn, setSecondsIn] = useState(0);
+  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (!playing) return;
+    tickRef.current = setInterval(() => {
+      setSecondsIn(s => {
+        const next = s + 1;
+        const newScene = Math.floor(next / sceneDuration) % urls.length;
+        setCurrentIndex(newScene);
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(tickRef.current!);
+  }, [playing, sceneDuration, urls.length]);
+
+  const goTo = (i: number) => {
+    setCurrentIndex(i);
+    setSecondsIn(i * sceneDuration);
+  };
+
+  const totalSeconds = urls.length * sceneDuration;
+  const progressPct = ((secondsIn % totalSeconds) / totalSeconds) * 100;
+  const loadedCount = loaded.size;
+  const allLoaded = loadedCount >= urls.length;
 
   return (
-    <div className="relative max-w-sm">
-      {status === "loading" && (
-        <div className="w-80 h-48 rounded-xl border border-border bg-black/60 flex flex-col items-center justify-center gap-2 text-blue-400 font-mono text-xs">
-          <div className="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-          <span>Rendering video…</span>
-          <span className="text-muted-foreground text-[10px]">This may take 30–60 seconds</span>
-        </div>
-      )}
-      {status === "error" && (
-        <div className="w-80 h-48 rounded-xl border border-red-900 bg-black/60 flex flex-col items-center justify-center gap-3 text-red-400 font-mono text-xs p-4">
-          <VideoOff className="w-8 h-8 opacity-60" />
-          <span className="text-center">Video failed to load</span>
-          <button
-            onClick={() => { setStatus("loading"); setRetryKey(k => k + 1); }}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-800 hover:bg-red-900/30 transition-colors"
-          >
-            <RefreshCw className="w-3 h-3" /> Retry
-          </button>
-        </div>
-      )}
-      <video
-        key={retryKey}
-        src={src}
-        controls
-        className={cn(
-          "max-w-sm rounded-xl border border-border shadow-md",
-          status !== "loaded" ? "hidden" : "block"
+    <div className="max-w-sm w-80 rounded-xl border border-border overflow-hidden bg-black shadow-md" data-testid={`video-slideshow-${id}`}>
+      {/* Slide area */}
+      <div className="relative w-80 h-44 bg-black overflow-hidden">
+        {urls.map((url, i) => (
+          <img
+            key={i}
+            src={url}
+            alt={`Scene ${i + 1}`}
+            className={cn(
+              "absolute inset-0 w-full h-full object-cover transition-opacity duration-1000",
+              i === currentIndex ? "opacity-100" : "opacity-0"
+            )}
+            onLoad={() => setLoaded(prev => new Set([...prev, i]))}
+          />
+        ))}
+
+        {/* Loading overlay */}
+        {!allLoaded && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70">
+            <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-mono text-blue-400">Loading scenes {loadedCount}/{urls.length}…</span>
+          </div>
         )}
-        data-testid={`video-generated-${id}`}
-        onCanPlay={() => setStatus("loaded")}
-        onError={() => setStatus("error")}
-      />
+
+        {/* Scene badge */}
+        <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm rounded px-2 py-0.5 text-[10px] font-mono text-white">
+          Scene {currentIndex + 1} / {urls.length}
+        </div>
+
+        {/* Play overlay for first time */}
+        {!playing && allLoaded && secondsIn === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <button
+              onClick={() => setPlaying(true)}
+              className="w-14 h-14 rounded-full bg-black/50 backdrop-blur-sm border border-white/30 flex items-center justify-center hover:bg-black/70 transition-colors"
+            >
+              <Play className="h-6 w-6 text-white ml-1" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Progress bar */}
+      <div className="h-1 bg-border/50">
+        <div
+          className="h-full bg-primary transition-all duration-1000"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+
+      {/* Controls */}
+      <div className="flex items-center gap-2 px-3 py-2 bg-black/90">
+        <button
+          onClick={() => goTo(Math.max(0, currentIndex - 1))}
+          className="text-white/70 hover:text-white transition-colors"
+          data-testid={`button-video-prev-${id}`}
+        >
+          <SkipBack className="h-4 w-4" />
+        </button>
+
+        <button
+          onClick={() => setPlaying(p => !p)}
+          className="text-white hover:text-white/80 transition-colors"
+          data-testid={`button-video-play-${id}`}
+        >
+          {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+        </button>
+
+        <button
+          onClick={() => goTo(Math.min(urls.length - 1, currentIndex + 1))}
+          className="text-white/70 hover:text-white transition-colors"
+          data-testid={`button-video-next-${id}`}
+        >
+          <SkipForward className="h-4 w-4" />
+        </button>
+
+        {/* Scene dots */}
+        <div className="flex gap-1 ml-1">
+          {urls.map((_, i) => (
+            <button
+              key={i}
+              onClick={() => goTo(i)}
+              className={cn(
+                "w-1.5 h-1.5 rounded-full transition-colors",
+                i === currentIndex ? "bg-primary" : "bg-white/30 hover:bg-white/60"
+              )}
+            />
+          ))}
+        </div>
+
+        <span className="ml-auto text-[10px] font-mono text-white/50 tabular-nums">
+          {Math.floor(secondsIn / 60)}:{String(secondsIn % 60).padStart(2, "0")} / {Math.floor(totalSeconds / 60)}:{String(totalSeconds % 60).padStart(2, "0")}
+        </span>
+      </div>
     </div>
   );
 }
@@ -110,7 +199,7 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
   const isUser = message.role === "user";
   const { data: files = [] } = useMessageFiles(message.fileIds);
   const imageFiles = files.filter(f => f.mimeType.startsWith("image/") || f.mimeType === "image/url-ref");
-  const videoFiles = files.filter(f => f.mimeType === "video/url-ref");
+  const videoFiles = files.filter(f => f.mimeType === "video/slideshow");
 
   const getBotStyles = () => {
     if (mode === "deep") {
@@ -157,12 +246,10 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
           )}
         </div>
 
-        {/* Generated videos */}
+        {/* AI video slideshows */}
         {videoFiles.length > 0 && (
           <div className={cn("flex flex-wrap gap-2", isUser ? "justify-end" : "justify-start")}>
-            {videoFiles.map(f => (
-              <GeneratedVideo key={f.id} src={f.data} id={f.id} />
-            ))}
+            {videoFiles.map(f => <VideoSlideshow key={f.id} data={f.data} id={f.id} />)}
           </div>
         )}
 

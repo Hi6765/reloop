@@ -136,32 +136,49 @@ export async function registerRoutes(
 
       if (isVideoRequest) {
         try {
-          let finalPrompt = userText;
+          // Ask AI to generate 5 distinct scene descriptions for a cinematic slideshow
+          let scenes: string[] = [];
           try {
-            const promptEnhance = await openai.chat.completions.create({
+            const sceneRes = await openai.chat.completions.create({
               model: "gpt-4o-mini",
               messages: [
-                { role: "system", content: "You are an expert video prompt engineer. Convert the user request into a vivid, cinematic, detailed video generation prompt in 1-2 sentences. Only output the prompt, nothing else." },
+                {
+                  role: "system",
+                  content: `You are a cinematic director. The user wants a 60-second video. 
+Break it into exactly 5 scenes (each ~12 seconds). For each scene write a vivid, detailed image prompt that captures a distinct visual moment.
+Return ONLY a valid JSON array of 5 strings. Example: ["Scene 1 prompt", "Scene 2 prompt", ...]`,
+                },
                 { role: "user", content: userText },
               ],
-              max_tokens: 150,
+              max_tokens: 500,
             });
-            finalPrompt = promptEnhance.choices[0].message.content?.trim() || userText;
+            const raw = sceneRes.choices[0].message.content?.trim() || "[]";
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) scenes = parsed.slice(0, 5);
           } catch (_) {}
 
-          const encodedPrompt = encodeURIComponent(finalPrompt);
-          const seed = Math.floor(Math.random() * 999999);
-          const videoUrl = `https://video.pollinations.ai/prompt/${encodedPrompt}?duration=60&width=1280&height=720&seed=${seed}&nologo=true`;
+          // Fallback: generate 5 variations of the original prompt
+          if (scenes.length < 2) {
+            scenes = Array.from({ length: 5 }, (_, i) =>
+              `${userText}, cinematic scene ${i + 1}, dramatic lighting, 4k`
+            );
+          }
+
+          // Build Pollinations image URLs for each scene (landscape 16:9)
+          const imageUrls = scenes.map(scene => {
+            const seed = Math.floor(Math.random() * 999999);
+            return `https://image.pollinations.ai/prompt/${encodeURIComponent(scene)}?width=1280&height=720&nologo=true&seed=${seed}`;
+          });
 
           const videoFile = await storage.uploadFile({
-            filename: "generated-video.mp4",
-            mimeType: "video/url-ref",
+            filename: "generated-video.json",
+            mimeType: "video/slideshow",
             size: 0,
-            data: videoUrl,
+            data: JSON.stringify({ urls: imageUrls, sceneDuration: 12 }),
           });
           const aiMessage = await storage.createMessage({
             role: 'assistant',
-            content: "Here is your generated video. It may take a moment to load while it renders.",
+            content: "Here is your AI-generated 60-second video — 5 cinematic scenes, 12 seconds each. Press play to begin.",
             fileIds: String(videoFile.id),
             conversationId,
           });
