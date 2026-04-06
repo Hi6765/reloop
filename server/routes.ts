@@ -126,7 +126,7 @@ export async function registerRoutes(
 
       // ── Image generation detection ──────────────────────────────────────────
       const userText = input.content.replace(/\[Real-time Data:.*?\]/gs, "").trim();
-      const hasImageWord = /\b(image|picture|photo|illustration|artwork|drawing|portrait|landscape|wallpaper|logo|icon|sketch|meme)\b/i.test(userText);
+      const hasImageWord = /\b(imag\w*|inage|imge|iamge|pictur\w*|photo\w*|illustration\w*|artwork|drawing\w*|portrait\w*|landscape\w*|wallpaper|logo|icon\w*|sketch\w*|meme|visual\w*|graphic\w*|poster\w*|banner\w*|render\w*|art\b)\b/i.test(userText);
       const hasCreationWord = /\bgen\w*|\bcreat\w*|\bdraw\w*|\bmak\w*|\bdesign\w*|\bpaint\w*|\brender\w*|\bproduc\w*|\bshow\s+me\b|\bgiv\w*\s+me\b/i.test(userText);
       const isImageRequest = hasImageWord && hasCreationWord;
 

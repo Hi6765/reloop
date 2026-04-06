@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
 import { type Message } from "@shared/schema";
-import { Bot, User } from "lucide-react";
+import { Bot, User, RefreshCw, ImageOff } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 
 interface MessageBubbleProps {
   message: Message;
@@ -23,6 +24,45 @@ function useMessageFiles(fileIds: string | null | undefined) {
     },
     enabled: ids.length > 0,
   });
+}
+
+function GeneratedImage({ src, id }: { src: string; id: number }) {
+  const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
+  const [retryKey, setRetryKey] = useState(0);
+
+  return (
+    <div className="relative max-w-xs">
+      {status === "loading" && (
+        <div className="w-64 h-64 rounded-xl border border-border bg-black/60 flex flex-col items-center justify-center gap-2 text-green-500 font-mono text-xs">
+          <div className="w-6 h-6 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
+          <span>Rendering image…</span>
+        </div>
+      )}
+      {status === "error" && (
+        <div className="w-64 h-64 rounded-xl border border-red-900 bg-black/60 flex flex-col items-center justify-center gap-3 text-red-400 font-mono text-xs p-4">
+          <ImageOff className="w-8 h-8 opacity-60" />
+          <span className="text-center">Image failed to load</span>
+          <button
+            onClick={() => { setStatus("loading"); setRetryKey(k => k + 1); }}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-800 hover:bg-red-900/30 transition-colors"
+          >
+            <RefreshCw className="w-3 h-3" /> Retry
+          </button>
+        </div>
+      )}
+      <a href={src} target="_blank" rel="noopener noreferrer" className={status !== "loaded" ? "hidden" : "block"}>
+        <img
+          key={retryKey}
+          src={src}
+          alt="Generated image"
+          className="max-w-xs rounded-xl border border-border shadow-md hover:scale-[1.02] transition-transform cursor-pointer"
+          data-testid={`img-generated-${id}`}
+          onLoad={() => setStatus("loaded")}
+          onError={() => setStatus("error")}
+        />
+      </a>
+    </div>
+  );
 }
 
 export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleProps) {
@@ -80,13 +120,15 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
           <div className={cn("flex flex-wrap gap-2", isUser ? "justify-end" : "justify-start")}>
             {imageFiles.map(f => {
               const isUrlRef = f.mimeType === "image/url-ref";
-              const src = isUrlRef ? f.data : `data:${f.mimeType};base64,${f.data}`;
-              const href = isUrlRef ? f.data : `data:${f.mimeType};base64,${f.data}`;
+              if (isUrlRef) {
+                return <GeneratedImage key={f.id} src={f.data} id={f.id} />;
+              }
+              const src = `data:${f.mimeType};base64,${f.data}`;
               return (
                 <a
                   key={f.id}
-                  href={href}
-                  download={isUrlRef ? undefined : f.filename}
+                  href={src}
+                  download={f.filename}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="block"
@@ -96,7 +138,6 @@ export function MessageBubble({ message, isLast, mode = "fast" }: MessageBubbleP
                     alt={f.filename}
                     className="max-w-xs rounded-xl border border-border shadow-md hover:scale-[1.02] transition-transform cursor-pointer"
                     data-testid={`img-generated-${f.id}`}
-                    loading="lazy"
                   />
                 </a>
               );
