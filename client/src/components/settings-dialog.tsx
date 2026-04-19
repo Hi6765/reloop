@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Settings, Moon, Sun, Volume2, VolumeX, Monitor, Smartphone } from "lucide-react";
+import { Settings, Moon, Sun, Volume2, VolumeX, Tv2, Smartphone } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -120,7 +120,7 @@ export function SettingsDialog() {
 
           {/* Video Orientation */}
           <div className="space-y-2">
-            <Label className="text-xs font-mono uppercase tracking-widest text-muted-foreground">Video Orientation</Label>
+            <Label className="text-xs font-mono uppercase tracking-widest text-muted-foreground">Video Format</Label>
             <div className="flex gap-2">
               <button
                 onClick={() => handleOrientationChange("landscape")}
@@ -132,8 +132,8 @@ export function SettingsDialog() {
                 )}
                 data-testid="button-orientation-landscape"
               >
-                <Monitor className="h-4 w-4" />
-                Landscape
+                <Tv2 className="h-4 w-4" />
+                Widescreen
               </button>
               <button
                 onClick={() => handleOrientationChange("portrait")}
@@ -146,9 +146,10 @@ export function SettingsDialog() {
                 data-testid="button-orientation-portrait"
               >
                 <Smartphone className="h-4 w-4" />
-                Portrait
+                Phone Mode
               </button>
             </div>
+            <p className="text-[10px] text-muted-foreground font-mono">Applied to next generated video</p>
           </div>
 
           {/* Sound Notifications */}

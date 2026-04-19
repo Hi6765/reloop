@@ -91,6 +91,13 @@
   }
 }
 
+/* Ken Burns cinematic animations for video slideshow */
+@keyframes kb0 { from { transform: scale(1.0) translate(0%,0%); } to { transform: scale(1.08) translate(2.5%,1.2%); } }
+@keyframes kb1 { from { transform: scale(1.06) translate(-1.5%,-1%); } to { transform: scale(1.0) translate(1.5%,2%); } }
+@keyframes kb2 { from { transform: scale(1.0) translate(1%,0%); } to { transform: scale(1.09) translate(-2%,-1.5%); } }
+@keyframes kb3 { from { transform: scale(1.05) translate(0%,1.5%); } to { transform: scale(1.0) translate(-1.5%,-2%); } }
+@keyframes kb4 { from { transform: scale(1.0) translate(-2%,0%); } to { transform: scale(1.07) translate(1%,1.5%); } }
+
 /* Markdown Styles within Chat */
 .markdown-content p {
   @apply mb-3 last:mb-0 leading-relaxed;

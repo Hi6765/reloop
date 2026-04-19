@@ -4,7 +4,7 @@ import { Bot, User, RefreshCw, ImageOff, Play, Pause, SkipBack, SkipForward } fr
 import ReactMarkdown from "react-markdown";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 
 interface MessageBubbleProps {
   message: Message;
@@ -65,121 +65,179 @@ function GeneratedImage({ src, id }: { src: string; id: number }) {
   );
 }
 
+const KB_ANIMS = ["kb0", "kb1", "kb2", "kb3", "kb4"] as const;
+
 function VideoSlideshow({ data, id }: { data: string; id: number }) {
-  const { urls, sceneDuration, orientation } = JSON.parse(data) as { urls: string[]; sceneDuration: number; orientation?: "landscape" | "portrait" };
+  const { urls, sceneDuration, orientation } = JSON.parse(data) as {
+    urls: string[]; sceneDuration: number; orientation?: "landscape" | "portrait";
+  };
   const isPortrait = orientation === "portrait";
-  const [currentIndex, setCurrentIndex] = useState(0);
+
+  const sceneMs = sceneDuration * 1000;
+  const totalMs = urls.length * sceneMs;
+  const crossfadeMs = Math.min(900, sceneMs * 0.35);
+
+  // Stable KB animation assignments per scene
+  const kbAssign = useMemo(() =>
+    urls.map((_, i) => KB_ANIMS[i % KB_ANIMS.length]),
+    [urls.length]
+  );
+
   const [playing, setPlaying] = useState(false);
   const [loaded, setLoaded] = useState<Set<number>>(new Set());
-  const [secondsIn, setSecondsIn] = useState(0);
-  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Display state — updated every RAF tick
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [curIdx, setCurIdx] = useState(0);
+  const [nxtIdx, setNxtIdx] = useState<number | null>(null);
+  const [nxtOpacity, setNxtOpacity] = useState(0);
+  // Stable key per scene to reset CSS animation when scene re-enters
+  const [animKeys, setAnimKeys] = useState<number[]>(() => urls.map(() => 0));
+
+  const elapsedRef = useRef(0);
+  const lastTsRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const playingRef = useRef(false);
 
   useEffect(() => {
-    if (!playing) return;
-    tickRef.current = setInterval(() => {
-      setSecondsIn(s => {
-        const next = s + 1;
-        const newScene = Math.floor(next / sceneDuration) % urls.length;
-        setCurrentIndex(newScene);
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(tickRef.current!);
-  }, [playing, sceneDuration, urls.length]);
+    playingRef.current = playing;
+    if (!playing) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      lastTsRef.current = null;
+      return;
+    }
+
+    const tick = (ts: number) => {
+      if (!playingRef.current) return;
+      if (lastTsRef.current === null) lastTsRef.current = ts;
+      const delta = Math.min(ts - lastTsRef.current, 100);
+      lastTsRef.current = ts;
+
+      const next = Math.min(elapsedRef.current + delta, totalMs);
+      elapsedRef.current = next;
+
+      const scene = Math.min(Math.floor(next / sceneMs), urls.length - 1);
+      const inScene = next - scene * sceneMs;
+      const remaining = sceneMs - inScene;
+
+      setElapsedMs(next);
+      setCurIdx(scene);
+
+      if (remaining <= crossfadeMs && scene < urls.length - 1) {
+        const progress = 1 - remaining / crossfadeMs;
+        setNxtIdx(scene + 1);
+        setNxtOpacity(progress);
+      } else {
+        setNxtIdx(null);
+        setNxtOpacity(0);
+      }
+
+      if (next < totalMs) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        setPlaying(false);
+        playingRef.current = false;
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+  }, [playing, sceneMs, totalMs, crossfadeMs, urls.length]);
 
   const goTo = (i: number) => {
-    setCurrentIndex(i);
-    setSecondsIn(i * sceneDuration);
+    elapsedRef.current = i * sceneMs;
+    setElapsedMs(i * sceneMs);
+    setCurIdx(i);
+    setNxtIdx(null);
+    setNxtOpacity(0);
+    // Bump anim key to restart Ken Burns
+    setAnimKeys(prev => prev.map((k, idx) => idx === i ? k + 1 : k));
   };
 
-  const totalSeconds = urls.length * sceneDuration;
-  const progressPct = ((secondsIn % totalSeconds) / totalSeconds) * 100;
-  const loadedCount = loaded.size;
-  const allLoaded = loadedCount >= urls.length;
+  const progressPct = (elapsedMs / totalMs) * 100;
+  const dispSec = elapsedMs / 1000;
+  const totSec = totalMs / 1000;
+  const allLoaded = loaded.size >= urls.length;
+
+  const fmt = (s: number) =>
+    `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   return (
     <div
       className={cn(
-        "rounded-xl border border-border overflow-hidden bg-black shadow-md",
-        isPortrait ? "w-44" : "w-80 max-w-sm"
+        "rounded-xl border border-cyan-900/60 overflow-hidden bg-black shadow-[0_0_30px_rgba(0,200,255,0.12)]",
+        isPortrait ? "w-48" : "w-80 max-w-sm"
       )}
       data-testid={`video-slideshow-${id}`}
     >
-      {/* Slide area */}
-      <div className={cn(
-        "relative bg-black overflow-hidden",
-        isPortrait ? "w-44 h-80" : "w-80 h-44"
-      )}>
-        {urls.map((url, i) => (
-          <img
-            key={i}
-            src={url}
-            alt={`Scene ${i + 1}`}
-            className={cn(
-              "absolute inset-0 w-full h-full object-cover transition-opacity duration-1000",
-              i === currentIndex ? "opacity-100" : "opacity-0"
-            )}
-            onLoad={() => setLoaded(prev => new Set([...prev, i]))}
-          />
-        ))}
+      {/* Viewer */}
+      <div className={cn("relative overflow-hidden bg-black", isPortrait ? "w-48 h-80" : "w-80 h-44")}>
+        {urls.map((url, i) => {
+          const isCur = i === curIdx;
+          const isNxt = i === nxtIdx;
+          const opacity = isCur ? 1 : (isNxt ? nxtOpacity : 0);
+          const kbAnim = kbAssign[i];
+          return (
+            <div
+              key={i}
+              className="absolute inset-0 w-full h-full"
+              style={{ opacity, zIndex: isCur ? 2 : isNxt ? 3 : 1 }}
+            >
+              <img
+                key={`${i}-${animKeys[i]}`}
+                src={url}
+                alt={`Scene ${i + 1}`}
+                className="absolute inset-0 w-full h-full object-cover"
+                style={
+                  isCur
+                    ? { animation: `${kbAnim} ${sceneDuration}s linear forwards`, willChange: "transform" }
+                    : { transform: "scale(1.0)" }
+                }
+                onLoad={() => setLoaded(prev => new Set([...prev, i]))}
+              />
+            </div>
+          );
+        })}
 
-        {/* Loading overlay */}
+        {/* Loading */}
         {!allLoaded && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70">
-            <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-mono text-blue-400">Loading scenes {loadedCount}/{urls.length}…</span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 z-20">
+            <div className="w-5 h-5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-mono text-cyan-400">RENDERING {loaded.size}/{urls.length}…</span>
           </div>
         )}
 
-        {/* Scene badge */}
-        <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm rounded px-2 py-0.5 text-[10px] font-mono text-white">
-          Scene {currentIndex + 1} / {urls.length}
+        {/* Badge */}
+        <div className="absolute top-2 right-2 z-10 bg-black/70 backdrop-blur-sm rounded px-2 py-0.5 text-[10px] font-mono text-cyan-300 tracking-widest">
+          {curIdx + 1}/{urls.length}
         </div>
 
-        {/* Play overlay for first time */}
-        {!playing && allLoaded && secondsIn === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center">
+        {/* First-play */}
+        {!playing && allLoaded && elapsedMs === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center z-10">
             <button
               onClick={() => setPlaying(true)}
-              className="w-14 h-14 rounded-full bg-black/50 backdrop-blur-sm border border-white/30 flex items-center justify-center hover:bg-black/70 transition-colors"
+              className="w-14 h-14 rounded-full bg-black/60 backdrop-blur-sm border border-cyan-400/40 flex items-center justify-center hover:bg-black/80 transition-colors shadow-[0_0_20px_rgba(0,200,255,0.3)]"
             >
-              <Play className="h-6 w-6 text-white ml-1" />
+              <Play className="h-6 w-6 text-cyan-300 ml-1" />
             </button>
           </div>
         )}
       </div>
 
-      {/* Progress bar */}
-      <div className="h-1 bg-border/50">
-        <div
-          className="h-full bg-primary transition-all duration-1000"
-          style={{ width: `${progressPct}%` }}
-        />
+      {/* Smooth progress bar */}
+      <div className="h-0.5 bg-white/10">
+        <div className="h-full bg-cyan-400 transition-none" style={{ width: `${progressPct}%` }} />
       </div>
 
       {/* Controls */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-black/90">
-        <button
-          onClick={() => goTo(Math.max(0, currentIndex - 1))}
-          className="text-white/70 hover:text-white transition-colors"
-          data-testid={`button-video-prev-${id}`}
-        >
+      <div className="flex items-center gap-2 px-3 py-2 bg-black/95">
+        <button onClick={() => goTo(Math.max(0, curIdx - 1))} className="text-white/60 hover:text-white transition-colors" data-testid={`button-video-prev-${id}`}>
           <SkipBack className="h-4 w-4" />
         </button>
-
-        <button
-          onClick={() => setPlaying(p => !p)}
-          className="text-white hover:text-white/80 transition-colors"
-          data-testid={`button-video-play-${id}`}
-        >
+        <button onClick={() => setPlaying(p => !p)} className="text-cyan-300 hover:text-cyan-100 transition-colors" data-testid={`button-video-play-${id}`}>
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
         </button>
-
-        <button
-          onClick={() => goTo(Math.min(urls.length - 1, currentIndex + 1))}
-          className="text-white/70 hover:text-white transition-colors"
-          data-testid={`button-video-next-${id}`}
-        >
+        <button onClick={() => goTo(Math.min(urls.length - 1, curIdx + 1))} className="text-white/60 hover:text-white transition-colors" data-testid={`button-video-next-${id}`}>
           <SkipForward className="h-4 w-4" />
         </button>
 
@@ -191,14 +249,14 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
               onClick={() => goTo(i)}
               className={cn(
                 "w-1.5 h-1.5 rounded-full transition-colors",
-                i === currentIndex ? "bg-primary" : "bg-white/30 hover:bg-white/60"
+                i === curIdx ? "bg-cyan-400" : "bg-white/25 hover:bg-white/50"
               )}
             />
           ))}
         </div>
 
-        <span className="ml-auto text-[10px] font-mono text-white/50 tabular-nums">
-          {Math.floor(secondsIn / 60)}:{String(secondsIn % 60).padStart(2, "0")} / {Math.floor(totalSeconds / 60)}:{String(totalSeconds % 60).padStart(2, "0")}
+        <span className="ml-auto text-[10px] font-mono text-white/40 tabular-nums tracking-wider">
+          {fmt(dispSec)} / {fmt(totSec)}
         </span>
       </div>
     </div>

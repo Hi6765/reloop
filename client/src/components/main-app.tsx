@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useConversations, useCreateConversation, useDeleteConversation, useRenameConversation } from "@/hooks/use-messages";
 import { Button } from "@/components/ui/button";
-import { Plus, MessageSquare, Trash2, Pencil, Check, X, Wrench, ChevronDown, ChevronRight, Calendar, CheckSquare, FileText, Timer, Calculator } from "lucide-react";
+import { Plus, MessageSquare, Trash2, Pencil, Check, X, Wrench, ChevronDown, ChevronRight, Calendar, CheckSquare, FileText, Timer, Calculator, Monitor, MonitorOff } from "lucide-react";
 import { SettingsDialog } from "@/components/settings-dialog";
 import Home from "@/pages/home";
 import { ToolsPanel } from "@/components/tools-panel";
@@ -16,6 +16,8 @@ export default function MainApp() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+  const screenVideoRef = useRef<HTMLVideoElement>(null);
 
   const { data: conversations = [], isLoading } = useConversations();
   const { mutate: createConversation } = useCreateConversation();
@@ -89,6 +91,26 @@ export default function MainApp() {
     }
   }, []);
 
+  // Wire screen share stream to video element
+  useEffect(() => {
+    if (screenVideoRef.current && screenStream) {
+      screenVideoRef.current.srcObject = screenStream;
+    }
+  }, [screenStream]);
+
+  const startScreenShare = async () => {
+    try {
+      const stream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true, audio: false });
+      stream.getVideoTracks()[0].addEventListener("ended", () => setScreenStream(null));
+      setScreenStream(stream);
+    } catch (_) {}
+  };
+
+  const stopScreenShare = () => {
+    screenStream?.getTracks().forEach(t => t.stop());
+    setScreenStream(null);
+  };
+
   return (
     <div className="flex h-screen w-full bg-background relative overflow-hidden">
       <StarField />
@@ -148,7 +170,44 @@ export default function MainApp() {
             </div>
           )}
 
-          <SettingsDialog />
+          <div className="flex items-center gap-2">
+            <SettingsDialog />
+            <button
+              onClick={screenStream ? stopScreenShare : startScreenShare}
+              className={cn(
+                "flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-mono border transition-colors",
+                screenStream
+                  ? "border-destructive/60 text-destructive bg-destructive/10 hover:bg-destructive/20"
+                  : "border-border text-muted-foreground hover:border-primary/50 hover:text-primary"
+              )}
+              data-testid="button-screen-share"
+              title={screenStream ? "Stop sharing" : "Share Screen"}
+            >
+              {screenStream ? (
+                <><MonitorOff className="h-3.5 w-3.5 shrink-0" /><span className="truncate">Stop Share</span></>
+              ) : (
+                <><Monitor className="h-3.5 w-3.5 shrink-0" /><span className="truncate">Share Screen</span></>
+              )}
+            </button>
+          </div>
+
+          {/* Screen share preview */}
+          {screenStream && (
+            <div className="rounded-lg overflow-hidden border border-destructive/40 bg-black">
+              <div className="flex items-center gap-1.5 px-2 py-1 bg-destructive/20">
+                <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse" />
+                <span className="text-[10px] font-mono text-destructive tracking-widest">LIVE SHARE</span>
+              </div>
+              <video
+                ref={screenVideoRef}
+                autoPlay
+                muted
+                className="w-full"
+                style={{ maxHeight: 120, objectFit: "contain", background: "#000" }}
+                data-testid="video-screen-share"
+              />
+            </div>
+          )}
         </div>
 
         {/* Conversations List */}
