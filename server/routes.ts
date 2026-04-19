@@ -362,8 +362,8 @@ For each scene write one vivid image prompt (max 20 words). Return ONLY a valid 
         aiContent = responseMessage.content || "I apologize, but I couldn't generate a response.";
       }
 
-      const cleanedContent = aiContent.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
-      const aiMessage = await storage.createMessage({ role: 'assistant', content: cleanedContent, fileIds: "", conversationId });
+      const cleanedAiContent = aiContent.replace(/^\s*\[(SYSTEM|STATUS|INFO|ERROR|WARN|WARNING)\]\s*/gim, "").trim();
+      const aiMessage = await storage.createMessage({ role: 'assistant', content: cleanedAiContent, fileIds: "", conversationId });
 
       // Auto-name conversation after first exchange
       const allMessages = await storage.getMessages(conversationId);
