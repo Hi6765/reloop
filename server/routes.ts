@@ -119,10 +119,17 @@ export async function registerRoutes(
       const conversationId = Number(req.params.conversationId);
       const input = api.messages.create.input.parse(req.body);
 
-      // ── Extract and strip video length tag before storing user message ────────
+      // ── Extract and strip video tags before storing user message ─────────────
       const videoLengthMatch = input.content.match(/\[VIDEO_LENGTH:(\d+)\]/);
       const requestedVideoDuration = videoLengthMatch ? parseInt(videoLengthMatch[1]) : null;
-      const cleanedContent = input.content.replace(/\[VIDEO_LENGTH:\d+\]\s*/g, "").trim();
+      const videoOrientationMatch = input.content.match(/\[VIDEO_ORIENTATION:(landscape|portrait)\]/i);
+      const videoOrientation: "landscape" | "portrait" = videoOrientationMatch
+        ? (videoOrientationMatch[1].toLowerCase() as "landscape" | "portrait")
+        : "landscape";
+      const cleanedContent = input.content
+        .replace(/\[VIDEO_LENGTH:\d+\]\s*/g, "")
+        .replace(/\[VIDEO_ORIENTATION:\w+\]\s*/g, "")
+        .trim();
 
       await storage.createMessage({ role: 'user', content: cleanedContent, fileIds: input.fileIds || "", conversationId });
 
@@ -189,17 +196,19 @@ For each scene write one vivid image prompt (max 20 words). Return ONLY a valid 
             );
           }
 
-          // Build Pollinations image URLs (landscape 16:9)
+          // Build Pollinations image URLs (orientation-aware)
+          const imgW = videoOrientation === "portrait" ? 720 : 1280;
+          const imgH = videoOrientation === "portrait" ? 1280 : 720;
           const imageUrls = scenes.map(scene => {
             const seed = Math.floor(Math.random() * 999999);
-            return `https://image.pollinations.ai/prompt/${encodeURIComponent(scene)}?width=1280&height=720&nologo=true&seed=${seed}`;
+            return `https://image.pollinations.ai/prompt/${encodeURIComponent(scene)}?width=${imgW}&height=${imgH}&nologo=true&seed=${seed}`;
           });
 
           const videoFile = await storage.uploadFile({
             filename: "generated-video.json",
             mimeType: "video/slideshow",
             size: 0,
-            data: JSON.stringify({ urls: imageUrls, sceneDuration, totalDuration }),
+            data: JSON.stringify({ urls: imageUrls, sceneDuration, totalDuration, orientation: videoOrientation }),
           });
           const durationLabel = totalDuration < 60 ? `${totalDuration}-second` : "60-second";
           const aiMessage = await storage.createMessage({

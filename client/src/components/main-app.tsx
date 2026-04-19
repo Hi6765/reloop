@@ -5,6 +5,7 @@ import { Plus, MessageSquare, Trash2, Pencil, Check, X, Wrench, ChevronDown, Che
 import { SettingsDialog } from "@/components/settings-dialog";
 import Home from "@/pages/home";
 import { ToolsPanel } from "@/components/tools-panel";
+import { StarField } from "@/components/star-field";
 import { cn } from "@/lib/utils";
 
 type ActiveView = { type: "conversation"; id: number | null } | { type: "tool"; tool: "calendar" | "tasks" | "notes" | "timer" | "calculator" };
@@ -79,12 +80,28 @@ export default function MainApp() {
     { id: "calculator" as const, label: "Calculator", Icon: Calculator },
   ];
 
+  // Apply dark mode on mount (space theme default)
+  useEffect(() => {
+    const saved = localStorage.getItem("theme");
+    if (!saved) {
+      document.documentElement.classList.add("dark");
+      localStorage.setItem("theme", "dark");
+    }
+  }, []);
+
   return (
-    <div className="flex h-screen w-full bg-background">
+    <div className="flex h-screen w-full bg-background relative overflow-hidden">
+      <StarField />
+
       {/* Sidebar */}
-      <div className="w-64 border-r border-border bg-background/50 flex flex-col overflow-hidden">
+      <div className="relative z-10 w-64 border-r border-border/50 bg-background/70 backdrop-blur-sm flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="p-4 border-b border-border space-y-2">
+        <div className="p-4 border-b border-border/50 space-y-2">
+          {/* M.O.D.E. branding */}
+          <div className="px-1 pb-2 border-b border-border/30">
+            <h2 className="text-xs font-mono font-bold tracking-[0.25em] text-primary">M.O.D.E.</h2>
+            <p className="text-[8px] font-mono text-muted-foreground tracking-widest mt-0.5">MULTI-OPERATIONAL DIGITAL ENGINE</p>
+          </div>
           <Button
             onClick={handleNewChat}
             className="w-full gap-2"
@@ -268,7 +285,7 @@ export default function MainApp() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-hidden">
+      <div className="relative z-10 flex-1 overflow-hidden">
         {activeView.type === "tool" ? (
           <ToolsPanel
             initialTool={activeView.tool}

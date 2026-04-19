@@ -5,68 +5,69 @@
 @tailwind utilities;
 
 :root {
-  /* Clean, sophisticated grayscale palette with a primary accent */
-  --background: 0 0% 100%;
-  --foreground: 240 10% 3.9%;
+  /* Space - Light mode: clean deep-space console look */
+  --background: 222 30% 96%;
+  --foreground: 222 47% 8%;
 
-  --card: 0 0% 100%;
-  --card-foreground: 240 10% 3.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 240 10% 3.9%;
+  --card: 222 30% 99%;
+  --card-foreground: 222 47% 8%;
+  --popover: 222 30% 99%;
+  --popover-foreground: 222 47% 8%;
 
-  /* Primary Blue - trustworthy and clean */
-  --primary: 221 83% 53%;
-  --primary-foreground: 210 40% 98%;
+  /* Cyan / electric blue primary */
+  --primary: 192 90% 38%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 240 4.8% 95.9%;
-  --secondary-foreground: 240 5.9% 10%;
+  --secondary: 222 20% 90%;
+  --secondary-foreground: 222 47% 12%;
 
-  --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
+  --muted: 222 20% 90%;
+  --muted-foreground: 222 20% 42%;
 
-  --accent: 240 4.8% 95.9%;
-  --accent-foreground: 240 5.9% 10%;
+  --accent: 222 20% 88%;
+  --accent-foreground: 222 47% 12%;
 
-  --destructive: 0 84.2% 60.2%;
+  --destructive: 0 84% 58%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 240 5.9% 90%;
-  --input: 240 5.9% 90%;
-  --ring: 240 5.9% 10%;
+  --border: 222 20% 82%;
+  --input: 222 20% 82%;
+  --ring: 192 90% 38%;
   --radius: 0.75rem;
 
-  /* Font variables */
   --font-sans: 'Inter', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 }
 
 .dark {
-  --background: 240 10% 3.9%;
-  --foreground: 0 0% 98%;
+  /* Deep Space */
+  --background: 222 47% 4%;
+  --foreground: 210 30% 94%;
 
-  --card: 240 10% 3.9%;
-  --card-foreground: 0 0% 98%;
-  --popover: 240 10% 3.9%;
-  --popover-foreground: 0 0% 98%;
+  --card: 222 47% 6%;
+  --card-foreground: 210 30% 94%;
+  --popover: 222 47% 6%;
+  --popover-foreground: 210 30% 94%;
 
-  --primary: 217 91% 60%;
-  --primary-foreground: 222 47% 11%;
+  /* Electric cyan/blue primary */
+  --primary: 192 100% 50%;
+  --primary-foreground: 222 47% 4%;
 
-  --secondary: 240 3.7% 15.9%;
-  --secondary-foreground: 0 0% 98%;
+  --secondary: 222 40% 12%;
+  --secondary-foreground: 210 30% 90%;
 
-  --muted: 240 3.7% 15.9%;
-  --muted-foreground: 240 5% 64.9%;
+  --muted: 222 40% 10%;
+  --muted-foreground: 220 20% 52%;
 
-  --accent: 240 3.7% 15.9%;
-  --accent-foreground: 0 0% 98%;
+  --accent: 222 40% 12%;
+  --accent-foreground: 210 30% 90%;
 
-  --destructive: 0 62.8% 30.6%;
+  --destructive: 0 62% 42%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 240 3.7% 15.9%;
-  --input: 240 3.7% 15.9%;
-  --ring: 240 4.9% 83.9%;
+  --border: 222 40% 14%;
+  --input: 222 40% 14%;
+  --ring: 192 100% 50%;
 }
 
 @layer base {
@@ -76,19 +77,17 @@
   body {
     @apply bg-background text-foreground font-sans antialiased selection:bg-primary/20 selection:text-primary;
   }
-  
+
   /* Scrollbar styling */
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
-  
   ::-webkit-scrollbar-track {
     @apply bg-transparent;
   }
-  
   ::-webkit-scrollbar-thumb {
-    @apply bg-muted-foreground/20 rounded-full hover:bg-muted-foreground/40 transition-colors;
+    @apply bg-primary/25 rounded-full hover:bg-primary/50 transition-colors;
   }
 }
 
@@ -110,4 +109,14 @@
 }
 .markdown-content pre code {
   @apply bg-transparent p-0 border-none;
+}
+
+/* Space nebula glow on dark */
+.dark .space-glow {
+  background: radial-gradient(ellipse at 30% 20%, hsla(265,80%,30%,0.18) 0%, transparent 60%),
+              radial-gradient(ellipse at 70% 80%, hsla(192,100%,40%,0.12) 0%, transparent 55%);
+}
+.space-glow {
+  background: radial-gradient(ellipse at 30% 20%, hsla(192,60%,70%,0.08) 0%, transparent 60%),
+              radial-gradient(ellipse at 70% 80%, hsla(265,60%,70%,0.06) 0%, transparent 55%);
 }

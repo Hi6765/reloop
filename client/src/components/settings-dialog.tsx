@@ -1,36 +1,44 @@
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Settings, Moon, Sun } from "lucide-react";
+import { Settings, Moon, Sun, Volume2, VolumeX, Monitor, Smartphone } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 
 export function SettingsDialog() {
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [fontSize, setFontSize] = useState(16);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [videoOrientation, setVideoOrientation] = useState<"landscape" | "portrait">("landscape");
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme") as "light" | "dark" | null;
+    const savedTheme = (localStorage.getItem("theme") as "light" | "dark" | null) ?? "dark";
     const savedFontSize = localStorage.getItem("fontSize");
-    
-    if (savedTheme) {
-      setTheme(savedTheme);
-      applyTheme(savedTheme);
-    }
-    
+    const savedSound = localStorage.getItem("soundEnabled");
+    const savedOrientation = localStorage.getItem("videoOrientation") as "landscape" | "portrait" | null;
+
+    setTheme(savedTheme);
+    applyTheme(savedTheme);
+
     if (savedFontSize) {
-      setFontSize(Number(savedFontSize));
-      applyFontSize(Number(savedFontSize));
+      const sz = Number(savedFontSize);
+      setFontSize(sz);
+      applyFontSize(sz);
     }
+
+    setSoundEnabled(savedSound !== "false");
+    if (savedOrientation) setVideoOrientation(savedOrientation);
   }, []);
 
-  const applyTheme = (newTheme: "light" | "dark") => {
-    if (newTheme === "dark") {
+  const applyTheme = (t: "light" | "dark") => {
+    if (t === "dark") {
       document.documentElement.classList.add("dark");
     } else {
       document.documentElement.classList.remove("dark");
     }
-    localStorage.setItem("theme", newTheme);
+    localStorage.setItem("theme", t);
   };
 
   const applyFontSize = (size: number) => {
@@ -39,14 +47,24 @@ export function SettingsDialog() {
   };
 
   const handleThemeChange = () => {
-    const newTheme = theme === "light" ? "dark" : "light";
-    setTheme(newTheme);
-    applyTheme(newTheme);
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
+    applyTheme(next);
   };
 
   const handleFontSizeChange = (value: number[]) => {
     setFontSize(value[0]);
     applyFontSize(value[0]);
+  };
+
+  const handleSoundToggle = (val: boolean) => {
+    setSoundEnabled(val);
+    localStorage.setItem("soundEnabled", String(val));
+  };
+
+  const handleOrientationChange = (orientation: "landscape" | "portrait") => {
+    setVideoOrientation(orientation);
+    localStorage.setItem("videoOrientation", orientation);
   };
 
   return (
@@ -56,38 +74,33 @@ export function SettingsDialog() {
           <Settings className="h-4 w-4" />
         </Button>
       </DialogTrigger>
-      <DialogContent data-testid="dialog-settings">
+      <DialogContent data-testid="dialog-settings" className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
+          <DialogTitle className="font-mono tracking-widest text-primary">SETTINGS</DialogTitle>
+          <DialogDescription className="sr-only">Configure M.O.D.E. preferences</DialogDescription>
         </DialogHeader>
-        
-        <div className="space-y-6 py-4">
-          {/* Theme Toggle */}
-          <div className="space-y-3">
-            <Label className="text-base font-semibold">Appearance</Label>
+
+        <div className="space-y-6 py-2">
+          {/* Theme */}
+          <div className="space-y-2">
+            <Label className="text-xs font-mono uppercase tracking-widest text-muted-foreground">Appearance</Label>
             <Button
               onClick={handleThemeChange}
               variant="outline"
-              className="w-full gap-2 justify-start"
+              className="w-full gap-2 justify-start font-mono text-sm"
               data-testid="button-theme-toggle"
             >
-              {theme === "light" ? (
-                <>
-                  <Sun className="h-4 w-4" />
-                  Light Mode
-                </>
+              {theme === "dark" ? (
+                <><Moon className="h-4 w-4 text-primary" /> Dark Mode — Space</>
               ) : (
-                <>
-                  <Moon className="h-4 w-4" />
-                  Dark Mode
-                </>
+                <><Sun className="h-4 w-4 text-yellow-400" /> Light Mode</>
               )}
             </Button>
           </div>
 
-          {/* Font Size Control */}
+          {/* Font Size */}
           <div className="space-y-3">
-            <Label htmlFor="font-size" className="text-base font-semibold">
+            <Label htmlFor="font-size" className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
               Font Size
             </Label>
             <div className="flex items-center gap-4">
@@ -101,11 +114,63 @@ export function SettingsDialog() {
                 className="flex-1"
                 data-testid="slider-font-size"
               />
-              <span className="text-sm font-medium w-12 text-right">{fontSize}px</span>
+              <span className="text-sm font-mono w-12 text-right text-primary">{fontSize}px</span>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Adjust text size for better readability
-            </p>
+          </div>
+
+          {/* Video Orientation */}
+          <div className="space-y-2">
+            <Label className="text-xs font-mono uppercase tracking-widest text-muted-foreground">Video Orientation</Label>
+            <div className="flex gap-2">
+              <button
+                onClick={() => handleOrientationChange("landscape")}
+                className={cn(
+                  "flex-1 flex flex-col items-center gap-1.5 py-3 rounded-lg border text-xs font-mono transition-colors",
+                  videoOrientation === "landscape"
+                    ? "border-primary text-primary bg-primary/10"
+                    : "border-border text-muted-foreground hover:border-primary/40"
+                )}
+                data-testid="button-orientation-landscape"
+              >
+                <Monitor className="h-4 w-4" />
+                Landscape
+              </button>
+              <button
+                onClick={() => handleOrientationChange("portrait")}
+                className={cn(
+                  "flex-1 flex flex-col items-center gap-1.5 py-3 rounded-lg border text-xs font-mono transition-colors",
+                  videoOrientation === "portrait"
+                    ? "border-primary text-primary bg-primary/10"
+                    : "border-border text-muted-foreground hover:border-primary/40"
+                )}
+                data-testid="button-orientation-portrait"
+              >
+                <Smartphone className="h-4 w-4" />
+                Portrait
+              </button>
+            </div>
+          </div>
+
+          {/* Sound Notifications */}
+          <div className="flex items-center justify-between py-1">
+            <div className="space-y-0.5">
+              <Label className="text-xs font-mono uppercase tracking-widest text-muted-foreground">
+                Message Sounds
+              </Label>
+              <p className="text-xs text-muted-foreground">Ding on send &amp; receive</p>
+            </div>
+            <div className="flex items-center gap-2">
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4 text-primary" />
+              ) : (
+                <VolumeX className="h-4 w-4 text-muted-foreground" />
+              )}
+              <Switch
+                checked={soundEnabled}
+                onCheckedChange={handleSoundToggle}
+                data-testid="switch-sound-toggle"
+              />
+            </div>
           </div>
         </div>
       </DialogContent>

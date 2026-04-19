@@ -66,7 +66,8 @@ function GeneratedImage({ src, id }: { src: string; id: number }) {
 }
 
 function VideoSlideshow({ data, id }: { data: string; id: number }) {
-  const { urls, sceneDuration } = JSON.parse(data) as { urls: string[]; sceneDuration: number };
+  const { urls, sceneDuration, orientation } = JSON.parse(data) as { urls: string[]; sceneDuration: number; orientation?: "landscape" | "portrait" };
+  const isPortrait = orientation === "portrait";
   const [currentIndex, setCurrentIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loaded, setLoaded] = useState<Set<number>>(new Set());
@@ -97,9 +98,18 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
   const allLoaded = loadedCount >= urls.length;
 
   return (
-    <div className="max-w-sm w-80 rounded-xl border border-border overflow-hidden bg-black shadow-md" data-testid={`video-slideshow-${id}`}>
+    <div
+      className={cn(
+        "rounded-xl border border-border overflow-hidden bg-black shadow-md",
+        isPortrait ? "w-44" : "w-80 max-w-sm"
+      )}
+      data-testid={`video-slideshow-${id}`}
+    >
       {/* Slide area */}
-      <div className="relative w-80 h-44 bg-black overflow-hidden">
+      <div className={cn(
+        "relative bg-black overflow-hidden",
+        isPortrait ? "w-44 h-80" : "w-80 h-44"
+      )}>
         {urls.map((url, i) => (
           <img
             key={i}
