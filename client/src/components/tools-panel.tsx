@@ -777,109 +777,316 @@ function TimerTool() {
   );
 }
 
-// ── Calculator Tool ───────────────────────────────────────────────────────────
-function CalculatorTool() {
+// ── Graphing Calculator helpers ───────────────────────────────────────────────
+const GRAPH_COLORS = ["#22d3ee","#f97316","#4ade80","#f472b6","#facc15","#a78bfa","#fb923c","#34d399"];
+
+function safeGraphEval(expr: string, x: number): number {
+  const t = expr
+    .replace(/\^/g, "**")
+    .replace(/\bpi\b/gi, String(Math.PI))
+    .replace(/\be\b(?![a-zA-Z0-9_])/g, String(Math.E));
+  const fn = new Function(
+    "x","sin","cos","tan","asin","acos","atan","atan2",
+    "sqrt","abs","log","log2","log10","exp","floor","ceil",
+    "round","sign","min","max","pow","hypot",
+    `"use strict"; return (${t});`
+  );
+  return fn(x,
+    Math.sin,Math.cos,Math.tan,Math.asin,Math.acos,Math.atan,Math.atan2,
+    Math.sqrt,Math.abs,Math.log,Math.log2,Math.log10,Math.exp,
+    Math.floor,Math.ceil,Math.round,Math.sign,Math.min,Math.max,Math.pow,Math.hypot
+  );
+}
+
+function graphNiceStep(range: number, divs = 8): number {
+  const raw = range / divs;
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.abs(raw) || 1)));
+  const norm = raw / mag;
+  const nice = norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7.5 ? 5 : 10;
+  return nice * mag;
+}
+
+function fmtAxis(v: number): string {
+  if (Math.abs(v) < 1e-9) return "0";
+  const a = Math.abs(v);
+  if (a >= 1e5 || (a < 0.001 && a > 0)) return v.toExponential(1);
+  if (Number.isInteger(v)) return String(v);
+  return parseFloat(v.toPrecision(3)).toString();
+}
+
+interface GEq { id: number; expr: string; color: string }
+
+function GraphPanel() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [equations, setEquations] = useState<GEq[]>([
+    { id: 0, expr: "sin(x)", color: GRAPH_COLORS[0] },
+    { id: 1, expr: "x^2 / 4", color: GRAPH_COLORS[1] },
+  ]);
+  const [nextId, setNextId] = useState(2);
+  const [center, setCenter] = useState<[number,number]>([0, 0]);
+  const [ppu, setPpu] = useState(60);
+  const dragRef = useRef<{ sx:number; sy:number; sc:[number,number] } | null>(null);
+  const drawRef = useRef<(() => void) | null>(null);
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    const cont = containerRef.current;
+    if (!canvas || !cont) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const W = cont.clientWidth;
+    const H = cont.clientHeight;
+    if (W === 0 || H === 0) return;
+
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const [cx0, cy0] = center;
+    const toSX = (mx: number) => (mx - cx0) * ppu + W / 2;
+    const toSY = (my: number) => -(my - cy0) * ppu + H / 2;
+    const toMX = (sx: number) => (sx - W / 2) / ppu + cx0;
+    const toMY = (sy: number) => -(sy - H / 2) / ppu + cy0;
+
+    ctx.fillStyle = "#060c16";
+    ctx.fillRect(0, 0, W, H);
+
+    const xRange = W / ppu, yRange = H / ppu;
+    const xStep = graphNiceStep(xRange);
+    const yStep = graphNiceStep(yRange);
+
+    const axisScreenX = Math.min(Math.max(toSX(0), 0), W);
+    const axisScreenY = Math.min(Math.max(toSY(0), 0), H);
+
+    const xMin = toMX(0), xMax = toMX(W);
+    const yMin = toMY(H), yMax = toMY(0);
+
+    // Grid lines
+    ctx.strokeStyle = "#0e1e2f";
+    ctx.lineWidth = 1;
+    for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax + xStep * 0.01; x += xStep) {
+      const sx = toSX(x);
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, H); ctx.stroke();
+    }
+    for (let y = Math.ceil(yMin / yStep) * yStep; y <= yMax + yStep * 0.01; y += yStep) {
+      const sy = toSY(y);
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(W, sy); ctx.stroke();
+    }
+
+    // Axes
+    ctx.strokeStyle = "#1b3a5c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, axisScreenY); ctx.lineTo(W, axisScreenY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(axisScreenX, 0); ctx.lineTo(axisScreenX, H); ctx.stroke();
+
+    // Tick labels
+    ctx.font = "9px monospace";
+    ctx.fillStyle = "#335577";
+    const lblY = Math.min(axisScreenY + 13, H - 4);
+    const lblX = Math.max(axisScreenX - 5, 28);
+    ctx.textAlign = "center";
+    for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax; x += xStep) {
+      if (Math.abs(x) < xStep * 0.01) continue;
+      ctx.fillText(fmtAxis(x), toSX(x), lblY);
+    }
+    ctx.textAlign = "right";
+    for (let y = Math.ceil(yMin / yStep) * yStep; y <= yMax; y += yStep) {
+      if (Math.abs(y) < yStep * 0.01) continue;
+      ctx.fillText(fmtAxis(y), lblX, toSY(y) + 3);
+    }
+    ctx.textAlign = "right";
+    ctx.fillText("0", axisScreenX - 4, axisScreenY + 12);
+
+    // Function curves
+    const SAMPLES = 900;
+    const jumpThresh = yRange * 2;
+    for (const eq of equations) {
+      if (!eq.expr.trim()) continue;
+      ctx.strokeStyle = eq.color;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      let penDown = false;
+      let prevMY: number | null = null;
+
+      for (let i = 0; i <= SAMPLES; i++) {
+        const sx = (i / SAMPLES) * W;
+        const mx = toMX(sx);
+        let my: number;
+        try { my = safeGraphEval(eq.expr, mx); } catch { penDown = false; prevMY = null; continue; }
+        if (!isFinite(my) || isNaN(my)) { penDown = false; prevMY = null; continue; }
+        if (prevMY !== null && Math.abs(my - prevMY) > jumpThresh) { penDown = false; }
+        const sy = toSY(my);
+        if (!penDown) { ctx.moveTo(sx, sy); penDown = true; }
+        else { ctx.lineTo(sx, sy); }
+        prevMY = my;
+      }
+      ctx.stroke();
+    }
+  }, [center, ppu, equations]);
+
+  useEffect(() => { drawRef.current = draw; }, [draw]);
+
+  useEffect(() => {
+    const cont = containerRef.current;
+    if (!cont) return;
+    const ro = new ResizeObserver(() => drawRef.current?.());
+    ro.observe(cont);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => { draw(); }, [draw]);
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    dragRef.current = { sx: e.clientX, sy: e.clientY, sc: [center[0], center[1]] };
+  };
+  const onMouseMove = (e: React.MouseEvent) => {
+    if (!dragRef.current) return;
+    const dx = (e.clientX - dragRef.current.sx) / ppu;
+    const dy = (e.clientY - dragRef.current.sy) / ppu;
+    setCenter([dragRef.current.sc[0] - dx, dragRef.current.sc[1] + dy]);
+  };
+  const onMouseUp = () => { dragRef.current = null; };
+  const onWheel = useCallback((e: React.WheelEvent) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.25 : 1 / 1.25;
+    setPpu(p => Math.min(1200, Math.max(4, p * factor)));
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-2 h-full min-h-0">
+      {/* Canvas */}
+      <div
+        ref={containerRef}
+        className="rounded-lg overflow-hidden relative cursor-crosshair select-none border border-border/40"
+        style={{ flex: "1 1 0", minHeight: 200 }}
+        onMouseDown={onMouseDown}
+        onMouseMove={onMouseMove}
+        onMouseUp={onMouseUp}
+        onMouseLeave={onMouseUp}
+        onWheel={onWheel}
+      >
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+        <div className="absolute top-2 right-2 flex flex-col gap-1">
+          {[
+            { label: "+", action: () => setPpu(p => Math.min(1200, p * 1.4)) },
+            { label: "−", action: () => setPpu(p => Math.max(4, p / 1.4)) },
+            { label: "⌂", action: () => { setCenter([0,0]); setPpu(60); } },
+          ].map(({ label, action }) => (
+            <button key={label} onClick={action}
+              className="w-6 h-6 flex items-center justify-center rounded bg-black/70 border border-border/60 text-muted-foreground hover:text-foreground text-xs font-mono transition-colors">
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="absolute bottom-1.5 left-2 text-[9px] font-mono text-muted-foreground/40 pointer-events-none select-none">
+          scroll = zoom · drag = pan
+        </div>
+      </div>
+
+      {/* Equation list */}
+      <div className="space-y-1.5 flex-shrink-0">
+        {equations.map((eq, i) => (
+          <div key={eq.id} className="flex items-center gap-1.5">
+            <div className="w-2 h-[18px] rounded-sm flex-shrink-0" style={{ background: eq.color }} />
+            <span className="text-[11px] font-mono text-muted-foreground flex-shrink-0 select-none">y =</span>
+            <input
+              value={eq.expr}
+              onChange={e => setEquations(eqs => eqs.map((q, j) => j === i ? { ...q, expr: e.target.value } : q))}
+              className="flex-1 text-xs font-mono bg-transparent border-b border-border outline-none text-foreground py-0.5 focus:border-primary transition-colors"
+              placeholder="sin(x), x^2, cos(x)…"
+              spellCheck={false}
+              data-testid={`input-graph-eq-${eq.id}`}
+            />
+            {equations.length > 1 && (
+              <button onClick={() => setEquations(eqs => eqs.filter((_, j) => j !== i))}
+                className="text-muted-foreground hover:text-destructive transition-colors flex-shrink-0"
+                data-testid={`button-remove-eq-${eq.id}`}>
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        ))}
+        <button
+          onClick={() => {
+            setEquations(eqs => [...eqs, { id: nextId, expr: "", color: GRAPH_COLORS[nextId % GRAPH_COLORS.length] }]);
+            setNextId(n => n + 1);
+          }}
+          className="text-[11px] font-mono text-primary hover:underline"
+          data-testid="button-add-equation">
+          + Add function
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function BasicCalcPanel() {
   const [display, setDisplay] = useState("0");
   const [expression, setExpression] = useState("");
   const [history, setHistory] = useState<{ expr: string; result: string }[]>([]);
   const [justEvaluated, setJustEvaluated] = useState(false);
 
   const handleKey = useCallback((key: string) => {
-    if (key === "C") {
-      setDisplay("0");
-      setExpression("");
-      setJustEvaluated(false);
-      return;
-    }
+    if (key === "C") { setDisplay("0"); setExpression(""); setJustEvaluated(false); return; }
     if (key === "⌫") {
-      setDisplay(prev => (prev.length > 1 ? prev.slice(0, -1) : "0"));
+      setDisplay(prev => prev.length > 1 ? prev.slice(0, -1) : "0");
       if (justEvaluated) { setExpression(""); setJustEvaluated(false); }
       return;
     }
     if (key === "=") {
       try {
         const expr = expression + display;
-        // Safe eval using Function
-        const result = String(Function(`"use strict"; return (${expr.replace(/×/g, "*").replace(/÷/g, "/")})`)());
+        const result = String(Function(`"use strict"; return (${expr.replace(/×/g,"*").replace(/÷/,"/")})`)());
         setHistory(h => [{ expr, result }, ...h].slice(0, 10));
-        setExpression("");
-        setDisplay(result);
-        setJustEvaluated(true);
-      } catch {
-        setDisplay("Error");
-        setExpression("");
-        setJustEvaluated(true);
-      }
+        setExpression(""); setDisplay(result); setJustEvaluated(true);
+      } catch { setDisplay("Error"); setExpression(""); setJustEvaluated(true); }
       return;
     }
-    const ops = ["+", "-", "×", "÷"];
-    if (ops.includes(key)) {
-      setExpression(prev => prev + (justEvaluated ? display : display) + key);
-      setDisplay("0");
-      setJustEvaluated(false);
-      return;
+    if (["+","-","×","÷"].includes(key)) {
+      setExpression(prev => prev + display + key); setDisplay("0"); setJustEvaluated(false); return;
     }
     if (key === ".") {
       if (justEvaluated) { setDisplay("0."); setExpression(""); setJustEvaluated(false); return; }
       if (!display.includes(".")) setDisplay(d => d + ".");
       return;
     }
-    if (key === "+/-") { setDisplay(d => d.startsWith("-") ? d.slice(1) : (d === "0" ? "0" : "-" + d)); return; }
+    if (key === "+/-") { setDisplay(d => d.startsWith("-") ? d.slice(1) : d === "0" ? "0" : "-" + d); return; }
     if (key === "%") { setDisplay(d => String(parseFloat(d) / 100)); return; }
-    // Number
     if (justEvaluated) { setDisplay(key); setExpression(""); setJustEvaluated(false); return; }
     setDisplay(prev => prev === "0" ? key : prev + key);
   }, [display, expression, justEvaluated]);
 
-  const KEYS = [
-    ["C", "+/-", "%", "÷"],
-    ["7", "8", "9", "×"],
-    ["4", "5", "6", "-"],
-    ["1", "2", "3", "+"],
-    ["0", ".", "⌫", "="],
-  ];
-
-  const isOp = (k: string) => ["÷", "×", "-", "+", "="].includes(k);
-  const isGray = (k: string) => ["C", "+/-", "%", "⌫"].includes(k);
+  const KEYS = [["C","+/-","%","÷"],["7","8","9","×"],["4","5","6","-"],["1","2","3","+"],[" ","0",".",  "⌫","="]];
+  const isOp  = (k: string) => ["÷","×","-","+","="].includes(k);
+  const isGray = (k: string) => ["C","+/-","%","⌫"].includes(k);
 
   return (
     <div className="flex flex-col gap-3 max-w-xs mx-auto w-full">
-      {/* Display */}
       <div className="bg-black border border-border rounded-xl p-4 text-right">
         <div className="text-xs text-muted-foreground font-mono h-4 truncate">{expression}</div>
-        <div className="text-3xl font-mono font-bold text-foreground truncate tabular-nums" data-testid="calculator-display">
-          {display}
-        </div>
+        <div className="text-3xl font-mono font-bold text-foreground truncate tabular-nums" data-testid="calculator-display">{display}</div>
       </div>
-
-      {/* Keypad */}
       <div className="grid grid-cols-4 gap-2">
-        {KEYS.flat().map((key, i) => (
-          <button
-            key={i}
-            onClick={() => handleKey(key)}
-            className={cn(
-              "rounded-xl py-3 text-base font-mono font-semibold transition-all active:scale-95",
-              key === "0" ? "" : "",
+        {[["C","+/-","%","÷"],["7","8","9","×"],["4","5","6","-"],["1","2","3","+"],["0",".","⌫","="]].flat().map((key, i) => (
+          <button key={i} onClick={() => handleKey(key)}
+            className={cn("rounded-xl py-3 text-base font-mono font-semibold transition-all active:scale-95",
               isOp(key) ? "bg-primary text-primary-foreground hover:bg-primary/90" :
               isGray(key) ? "bg-accent text-foreground hover:bg-accent/80" :
-              "bg-background border border-border text-foreground hover:bg-accent/50"
-            )}
-            data-testid={`button-calc-${key}`}
-          >
-            {key}
-          </button>
+              "bg-background border border-border text-foreground hover:bg-accent/50")}
+            data-testid={`button-calc-${key}`}>{key}</button>
         ))}
       </div>
-
-      {/* History */}
       {history.length > 0 && (
         <div className="space-y-1">
           <div className="flex items-center justify-between">
             <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">History</p>
-            <button onClick={() => setHistory([])} className="text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors">
-              Clear
-            </button>
+            <button onClick={() => setHistory([])} className="text-[10px] font-mono text-muted-foreground hover:text-foreground">Clear</button>
           </div>
           <div className="max-h-32 overflow-y-auto space-y-0.5">
             {history.map((h, i) => (
@@ -892,6 +1099,28 @@ function CalculatorTool() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Calculator Tool (Graph + Calc tabs) ───────────────────────────────────────
+function CalculatorTool() {
+  const [tab, setTab] = useState<"graph" | "calc">("graph");
+  return (
+    <div className="flex flex-col gap-2 h-full min-h-0">
+      <div className="flex gap-1 flex-shrink-0">
+        {(["graph","calc"] as const).map(t => (
+          <button key={t} onClick={() => setTab(t)}
+            className={cn("flex-1 py-1.5 rounded-lg text-xs font-mono border transition-colors capitalize",
+              tab === t ? "border-primary text-primary bg-primary/10" : "border-border text-muted-foreground hover:border-primary/50")}
+            data-testid={`button-calc-tab-${t}`}>
+            {t === "graph" ? "📈 Grapher" : "🔢 Calculator"}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 min-h-0 overflow-hidden">
+        {tab === "graph" ? <GraphPanel /> : <BasicCalcPanel />}
+      </div>
     </div>
   );
 }
