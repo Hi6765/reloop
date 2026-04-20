@@ -160,13 +160,15 @@ export async function registerRoutes(
           }
           if (!totalDuration) totalDuration = 15;
 
-          // More scenes = higher "frame rate" effect. Target ~1s per scene.
+          // Scene counts tuned for 24fps canvas renderer.
+          // 15s × 24fps = 360 rendered frames; 1 unique image per ~0.625s = 24 scenes for 15s.
           const numScenes = totalDuration <= 2 ? 1
-            : totalDuration <= 5 ? 4
-            : totalDuration <= 10 ? 8
-            : totalDuration <= 20 ? 14
-            : totalDuration <= 40 ? 20
-            : 25;
+            : totalDuration <= 5 ? 5
+            : totalDuration <= 10 ? 10
+            : totalDuration <= 15 ? 24
+            : totalDuration <= 20 ? 28
+            : totalDuration <= 40 ? 40
+            : 60;
           const sceneDuration = Math.round((totalDuration / numScenes) * 10) / 10;
 
           // Generate scene descriptions with sequential motion for video-like feel

@@ -176,8 +176,21 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
     const W = canvas.width;
     const H = canvas.height;
 
+    // Target 24fps → 15s × 24 = 360 rendered frames total
+    const TARGET_FRAME_MS = 1000 / 24;
+    let lastRenderTs = 0;
+
     const tick = (ts: number) => {
       if (!playingRef.current) return;
+
+      // Throttle to 24fps — skip the draw if not enough time has passed
+      const sinceLast = ts - lastRenderTs;
+      if (sinceLast < TARGET_FRAME_MS - 1) {
+        rafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+      lastRenderTs = ts;
+
       if (lastTsRef.current === null) lastTsRef.current = ts;
       const delta = Math.min(ts - lastTsRef.current, 80);
       lastTsRef.current = ts;
