@@ -119,7 +119,8 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
 
   const sceneMs = sceneDuration * 1000;
   const totalMs = urls.length * sceneMs;
-  const crossfadeMs = Math.min(700, sceneMs * 0.45);
+  // For very fast scenes (≤100ms) use a 15ms hard cut; otherwise up to 45% of scene length
+  const crossfadeMs = sceneMs <= 100 ? 15 : Math.min(700, sceneMs * 0.45);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgsRef = useRef<HTMLImageElement[]>([]);

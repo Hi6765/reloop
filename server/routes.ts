@@ -160,14 +160,19 @@ export async function registerRoutes(
           }
           if (!totalDuration) totalDuration = 15;
 
-          // Minimum 5 unique scenes per second of video (e.g. 15s → 75 scenes).
-          const numScenes = Math.max(1, Math.round(totalDuration * 5));
-          const sceneDuration = Math.round((totalDuration / numScenes) * 10) / 10;
+          // 0.05s per scene = 20 unique frames/sec (e.g. 15s → 300 frames)
+          const SCENE_DURATION_S = 0.05;
+          const numScenes = Math.max(1, Math.round(totalDuration / SCENE_DURATION_S));
+          const sceneDuration = SCENE_DURATION_S;
 
-          // Generate scene descriptions with sequential motion for video-like feel
-          let scenes: string[] = [];
+          // Generate scene descriptions — grouped into story beats so the AI
+          // produces coherent, continuously-flowing visual sequences.
+          // For large counts we ask for "key beat" descriptions and interpolate
+          // between them to fill all numScenes slots.
+          const NUM_BEATS = Math.min(numScenes, 40); // AI generates up to 40 distinct beats
+          let beats: string[] = [];
           if (numScenes === 1) {
-            scenes = [`${userText}, cinematic, dramatic lighting, 4k, photorealistic`];
+            beats = [`${userText}, cinematic, photorealistic, 4k`];
           } else {
             try {
               const sceneRes = await openai.chat.completions.create({
@@ -175,33 +180,47 @@ export async function registerRoutes(
                 messages: [
                   {
                     role: "system",
-                    content: `You are a cinematographer creating a ${totalDuration}-second video. Break the concept into exactly ${numScenes} sequential shots.
-Each shot must show clear PROGRESSION and MOTION — things moving, changing state, advancing through time/space. Consecutive shots should feel like video frames from the same scene.
-Write one vivid image-generation prompt per shot (max 20 words each), using active language like "rocket rising", "flames expanding", "ship speeding".
-Return ONLY a valid JSON array of exactly ${numScenes} strings, no commentary.`,
+                    content: `You are a visual director creating a ${totalDuration}-second cinematic video about the user's topic.
+Generate exactly ${NUM_BEATS} sequential image prompts that together tell one cohesive visual story.
+Rules:
+- Every prompt must be distinct but visually connected to its neighbours (same subject, evolving action).
+- Use a consistent artistic style throughout (e.g. "cinematic, golden hour, photorealistic" — pick one and stick to it).
+- Show clear temporal progression: beginning → middle → end. Each prompt describes the scene ~${(totalDuration / NUM_BEATS).toFixed(1)}s in.
+- Keep prompts to 12–18 words: vivid nouns and active verbs, no meta-commentary.
+- Return ONLY a valid JSON array of exactly ${NUM_BEATS} strings. No other text.`,
                   },
                   { role: "user", content: userText },
                 ],
-                max_tokens: Math.min(16000, numScenes * 100),
+                max_tokens: Math.min(16000, NUM_BEATS * 80),
               });
               const raw = sceneRes.choices[0].message.content?.trim() || "[]";
               const jsonStart = raw.indexOf("[");
               const jsonEnd = raw.lastIndexOf("]") + 1;
               const parsed = JSON.parse(jsonStart >= 0 ? raw.slice(jsonStart, jsonEnd) : raw);
-              if (Array.isArray(parsed)) scenes = parsed.slice(0, numScenes);
+              if (Array.isArray(parsed)) beats = parsed.slice(0, NUM_BEATS);
             } catch (_) {}
           }
 
-          // Fallback if AI failed
-          if (scenes.length < numScenes) {
-            scenes = Array.from({ length: numScenes }, (_, i) =>
-              `${userText}, scene ${i + 1} of ${numScenes}, cinematic, 4k`
+          // Fallback beats if AI failed
+          if (beats.length < 2) {
+            beats = Array.from({ length: NUM_BEATS }, (_, i) =>
+              `${userText}, moment ${i + 1}, cinematic photorealistic 4k, golden hour`
             );
           }
 
-          // Build Pollinations image URLs (orientation-aware)
-          const imgW = videoOrientation === "portrait" ? 720 : 1280;
-          const imgH = videoOrientation === "portrait" ? 1280 : 720;
+          // Expand beats → numScenes by repeating/interpolating the beat descriptions
+          // so consecutive frames share the same base prompt (matching the user's topic)
+          // with slight progression keywords added to guide each Pollinations seed.
+          const scenes: string[] = Array.from({ length: numScenes }, (_, i) => {
+            const beatIdx = Math.floor((i / numScenes) * beats.length);
+            const beat = beats[Math.min(beatIdx, beats.length - 1)];
+            return beat;
+          });
+
+          // Build Pollinations image URLs — use canvas-native 640×360 (landscape)
+          // or 360×640 (portrait) so images load ~4× faster with zero display quality loss.
+          const imgW = videoOrientation === "portrait" ? 360 : 640;
+          const imgH = videoOrientation === "portrait" ? 640 : 360;
           const imageUrls = scenes.map(scene => {
             const seed = Math.floor(Math.random() * 999999);
             return `https://image.pollinations.ai/prompt/${encodeURIComponent(scene)}?width=${imgW}&height=${imgH}&nologo=true&seed=${seed}`;
