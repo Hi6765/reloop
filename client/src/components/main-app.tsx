@@ -132,13 +132,15 @@ export default function MainApp() {
         overlayPopupRef.current = null;
       });
       setScreenStream(stream);
-      // Open floating overlay popup
+      // Open as a thin bottom bar
       const cid = selectedConversationId;
       const url = `/overlay${cid ? `?cid=${cid}` : ""}`;
+      const sw = window.screen.availWidth || 1920;
+      const sh = window.screen.availHeight || 1080;
       const popup = window.open(
         url,
         "mode-overlay",
-        "width=500,height=220,resizable=yes,scrollbars=no,toolbar=no,menubar=no,location=no,status=no"
+        `width=${sw},height=72,left=0,top=${sh - 72},resizable=no,scrollbars=no,toolbar=no,menubar=no,location=no,status=no`
       );
       overlayPopupRef.current = popup;
     } catch (_) {}

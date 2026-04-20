@@ -81,7 +81,8 @@ function ChatWindow({ conversationId }: { conversationId: number }) {
 
   const handleSend = (content: string, files?: File[]) => {
     const orientation = localStorage.getItem("videoOrientation") || "landscape";
-    const taggedContent = `[VIDEO_LENGTH:${videoDuration}][VIDEO_ORIENTATION:${orientation}] ${content}`;
+    const personality = localStorage.getItem("aiPersonality") || "default";
+    const taggedContent = `[PERSONALITY:${personality}][VIDEO_LENGTH:${videoDuration}][VIDEO_ORIENTATION:${orientation}] ${content}`;
     playDing("send");
     sendMessage({ content: taggedContent, files }, {
       onSuccess: (aiMsg) => {

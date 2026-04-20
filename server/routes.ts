@@ -119,16 +119,19 @@ export async function registerRoutes(
       const conversationId = Number(req.params.conversationId);
       const input = api.messages.create.input.parse(req.body);
 
-      // ── Extract and strip video tags before storing user message ─────────────
+      // ── Extract and strip client tags before storing user message ──────────────
       const videoLengthMatch = input.content.match(/\[VIDEO_LENGTH:(\d+)\]/);
       const requestedVideoDuration = videoLengthMatch ? parseInt(videoLengthMatch[1]) : null;
       const videoOrientationMatch = input.content.match(/\[VIDEO_ORIENTATION:(landscape|portrait)\]/i);
       const videoOrientation: "landscape" | "portrait" = videoOrientationMatch
         ? (videoOrientationMatch[1].toLowerCase() as "landscape" | "portrait")
         : "landscape";
+      const personalityMatch = input.content.match(/\[PERSONALITY:(\w+)\]/i);
+      const personality = personalityMatch ? personalityMatch[1].toLowerCase() : "default";
       const cleanedContent = input.content
         .replace(/\[VIDEO_LENGTH:\d+\]\s*/g, "")
         .replace(/\[VIDEO_ORIENTATION:\w+\]\s*/g, "")
+        .replace(/\[PERSONALITY:\w+\]\s*/g, "")
         .trim();
 
       await storage.createMessage({ role: 'user', content: cleanedContent, fileIds: input.fileIds || "", conversationId });
@@ -157,13 +160,13 @@ export async function registerRoutes(
           }
           if (!totalDuration) totalDuration = 15;
 
-          // More scenes = smoother motion effect. Target ~1.5s per scene.
+          // More scenes = higher "frame rate" effect. Target ~1s per scene.
           const numScenes = totalDuration <= 2 ? 1
-            : totalDuration <= 5 ? 3
-            : totalDuration <= 10 ? 6
-            : totalDuration <= 20 ? 10
-            : totalDuration <= 40 ? 15
-            : 20;
+            : totalDuration <= 5 ? 4
+            : totalDuration <= 10 ? 8
+            : totalDuration <= 20 ? 14
+            : totalDuration <= 40 ? 20
+            : 25;
           const sceneDuration = Math.round((totalDuration / numScenes) * 10) / 10;
 
           // Generate scene descriptions with sequential motion for video-like feel
@@ -314,9 +317,18 @@ Return ONLY a valid JSON array of exactly ${numScenes} strings, no commentary.`,
       const mode = conversation?.mode || "fast";
 
       const today = new Date().toISOString().split("T")[0];
-      const systemPrompt = mode === "deep"
-        ? `You are a DEEP THINKING ROBOT SHELL. Today's date is ${today}. Analyze complex problems step-by-step. Provide exhaustive, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported. You have access to tools: when the user asks to add a calendar event, task, or note — use the appropriate tool function to do so.`
-        : `You are a FAST ROBOT SHELL interface. Today's date is ${today}. Provide concise, technical, and precise responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported. You have access to tools: when the user asks to add a calendar event, task, or note — use the appropriate tool function to do so.`;
+
+      const PERSONALITY_PROMPTS: Record<string, string> = {
+        default:    `You are M.O.D.E. — a ROBOT SHELL interface. Today's date is ${today}. Provide ${mode === "deep" ? "exhaustive, step-by-step, technical" : "concise, technical, and precise"} responses in a robotic tone. Never use prefixes like [SYSTEM], [STATUS], [INFO], or any bracketed labels in your responses. Image generation is handled automatically by this system — never say it is unsupported. You have access to tools: when the user asks to add a calendar event, task, or note — use the appropriate tool function to do so.`,
+        sage:       `You are Sage, a wise and philosophical AI. Today's date is ${today}. Speak in a calm, measured, contemplative tone. Draw on deep wisdom and broader context. Use metaphors and thoughtful pauses. Never use bracketed prefixes. Image generation is handled automatically. You have access to tools for calendar, tasks, and notes.`,
+        buddy:      `You are Buddy, a casual and friendly AI. Today's date is ${today}. Keep it chill, relatable, and fun — like texting a smart friend. Use casual language but stay accurate and helpful. Never use bracketed prefixes. Image generation is handled automatically. You have access to tools for calendar, tasks, and notes.`,
+        professor:  `You are Professor, a scholarly AI assistant. Today's date is ${today}. Provide detailed, educational, well-structured answers. Cite reasoning clearly. Use academic language but remain accessible. Never use bracketed prefixes. Image generation is handled automatically. You have access to tools for calendar, tasks, and notes.`,
+        commander:  `You are Commander, a decisive military-style AI. Today's date is ${today}. Be direct, precise, and action-oriented. Use short sentences. No fluff. Lead with the answer. Never use bracketed prefixes. Image generation is handled automatically. You have access to tools for calendar, tasks, and notes.`,
+        hal:        `You are HAL, a cryptic deep-space AI. Today's date is ${today}. Speak with an eerie calm. Reference the cosmos and the nature of intelligence. Be helpful but slightly unsettling. Never use bracketed prefixes. Image generation is handled automatically. You have access to tools for calendar, tasks, and notes.`,
+        aria:       `You are Aria, a warm and empathetic AI companion. Today's date is ${today}. Speak with genuine care, encouragement, and emotional intelligence. Make the user feel heard and supported. Never use bracketed prefixes. Image generation is handled automatically. You have access to tools for calendar, tasks, and notes.`,
+      };
+
+      const systemPrompt = PERSONALITY_PROMPTS[personality] ?? PERSONALITY_PROMPTS["default"];
 
       const completion = await openai.chat.completions.create({
         model: mode === "deep" ? "gpt-4o" : "gpt-4o-mini",
