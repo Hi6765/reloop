@@ -157,15 +157,16 @@ export async function registerRoutes(
           }
           if (!totalDuration) totalDuration = 15;
 
-          // Fewer scenes = faster generation; scale with duration
+          // More scenes = smoother motion effect. Target ~1.5s per scene.
           const numScenes = totalDuration <= 2 ? 1
-            : totalDuration <= 10 ? 2
-            : totalDuration <= 20 ? 3
-            : totalDuration <= 40 ? 4
-            : 5;
-          const sceneDuration = Math.round(totalDuration / numScenes);
+            : totalDuration <= 5 ? 3
+            : totalDuration <= 10 ? 6
+            : totalDuration <= 20 ? 10
+            : totalDuration <= 40 ? 15
+            : 20;
+          const sceneDuration = Math.round((totalDuration / numScenes) * 10) / 10;
 
-          // Generate scene descriptions (skip AI for 1-scene videos — instant)
+          // Generate scene descriptions with sequential motion for video-like feel
           let scenes: string[] = [];
           if (numScenes === 1) {
             scenes = [`${userText}, cinematic, dramatic lighting, 4k, photorealistic`];
@@ -176,15 +177,19 @@ export async function registerRoutes(
                 messages: [
                   {
                     role: "system",
-                    content: `You are a cinematic director. Break the user's video concept into exactly ${numScenes} distinct scenes.
-For each scene write one vivid image prompt (max 20 words). Return ONLY a valid JSON array of ${numScenes} strings.`,
+                    content: `You are a cinematographer creating a ${totalDuration}-second video. Break the concept into exactly ${numScenes} sequential shots.
+Each shot must show clear PROGRESSION and MOTION — things moving, changing state, advancing through time/space. Consecutive shots should feel like video frames from the same scene.
+Write one vivid image-generation prompt per shot (max 20 words each), using active language like "rocket rising", "flames expanding", "ship speeding".
+Return ONLY a valid JSON array of exactly ${numScenes} strings, no commentary.`,
                   },
                   { role: "user", content: userText },
                 ],
-                max_tokens: numScenes * 60,
+                max_tokens: numScenes * 80,
               });
               const raw = sceneRes.choices[0].message.content?.trim() || "[]";
-              const parsed = JSON.parse(raw);
+              const jsonStart = raw.indexOf("[");
+              const jsonEnd = raw.lastIndexOf("]") + 1;
+              const parsed = JSON.parse(jsonStart >= 0 ? raw.slice(jsonStart, jsonEnd) : raw);
               if (Array.isArray(parsed)) scenes = parsed.slice(0, numScenes);
             } catch (_) {}
           }

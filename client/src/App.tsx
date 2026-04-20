@@ -5,11 +5,13 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import MainApp from "@/components/main-app";
+import OverlayPage from "@/pages/overlay";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={MainApp} />
+      <Route path="/overlay" component={OverlayPage} />
       <Route component={NotFound} />
     </Switch>
   );

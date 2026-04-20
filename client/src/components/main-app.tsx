@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useConversations, useCreateConversation, useDeleteConversation, useRenameConversation } from "@/hooks/use-messages";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Plus, MessageSquare, Trash2, Pencil, Check, X, Wrench, ChevronDown, ChevronRight, Calendar, CheckSquare, FileText, Timer, Calculator, Monitor, MonitorOff } from "lucide-react";
 import { SettingsDialog } from "@/components/settings-dialog";
@@ -18,11 +19,14 @@ export default function MainApp() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement>(null);
+  const overlayPopupRef = useRef<Window | null>(null);
+  const bcRef = useRef<BroadcastChannel | null>(null);
 
   const { data: conversations = [], isLoading } = useConversations();
   const { mutate: createConversation } = useCreateConversation();
   const { mutate: deleteConversation } = useDeleteConversation();
   const { mutate: renameConversation } = useRenameConversation();
+  const queryClient = useQueryClient();
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -72,8 +76,6 @@ export default function MainApp() {
     }
   };
 
-  const selectedConversationId = activeView.type === "conversation" ? activeView.id : null;
-
   const TOOL_ITEMS = [
     { id: "calendar" as const, label: "Calendar", Icon: Calendar },
     { id: "tasks" as const, label: "Tasks", Icon: CheckSquare },
@@ -91,6 +93,29 @@ export default function MainApp() {
     }
   }, []);
 
+  // BroadcastChannel: listen for overlay messages, invalidate queries when overlay sends a message
+  useEffect(() => {
+    const bc = new BroadcastChannel("mode_overlay");
+    bcRef.current = bc;
+    bc.onmessage = (e) => {
+      if (e.data.type === "message_sent") {
+        queryClient.invalidateQueries({ queryKey: ["/api/conversations"] });
+        if (e.data.cid) {
+          queryClient.invalidateQueries({ queryKey: [`/api/conversations/${e.data.cid}/messages`] });
+        }
+      }
+    };
+    return () => bc.close();
+  }, [queryClient]);
+
+  // When active conversation changes while screen sharing, update the overlay popup
+  const selectedConversationId = activeView.type === "conversation" ? activeView.id : null;
+  useEffect(() => {
+    if (screenStream && selectedConversationId !== null) {
+      bcRef.current?.postMessage({ type: "conversation", id: selectedConversationId });
+    }
+  }, [selectedConversationId, screenStream]);
+
   // Wire screen share stream to video element
   useEffect(() => {
     if (screenVideoRef.current && screenStream) {
@@ -101,14 +126,29 @@ export default function MainApp() {
   const startScreenShare = async () => {
     try {
       const stream = await (navigator.mediaDevices as any).getDisplayMedia({ video: true, audio: false });
-      stream.getVideoTracks()[0].addEventListener("ended", () => setScreenStream(null));
+      stream.getVideoTracks()[0].addEventListener("ended", () => {
+        setScreenStream(null);
+        overlayPopupRef.current?.close();
+        overlayPopupRef.current = null;
+      });
       setScreenStream(stream);
+      // Open floating overlay popup
+      const cid = selectedConversationId;
+      const url = `/overlay${cid ? `?cid=${cid}` : ""}`;
+      const popup = window.open(
+        url,
+        "mode-overlay",
+        "width=500,height=220,resizable=yes,scrollbars=no,toolbar=no,menubar=no,location=no,status=no"
+      );
+      overlayPopupRef.current = popup;
     } catch (_) {}
   };
 
   const stopScreenShare = () => {
     screenStream?.getTracks().forEach(t => t.stop());
     setScreenStream(null);
+    overlayPopupRef.current?.close();
+    overlayPopupRef.current = null;
   };
 
   return (

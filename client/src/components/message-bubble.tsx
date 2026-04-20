@@ -65,7 +65,47 @@ function GeneratedImage({ src, id }: { src: string; id: number }) {
   );
 }
 
-const KB_ANIMS = ["kb0", "kb1", "kb2", "kb3", "kb4"] as const;
+// Motion direction cycle for canvas pan/zoom per scene
+const MOTIONS = ["zoom-in", "pan-up", "pan-right", "zoom-in", "pan-left", "zoom-out", "pan-up", "zoom-in"] as const;
+type Motion = typeof MOTIONS[number];
+
+function drawSceneFrame(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  W: number,
+  H: number,
+  progress: number,
+  motion: Motion,
+  alpha: number
+) {
+  if (!img.complete || !img.naturalWidth) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(W / 2, H / 2);
+
+  let scale = 1.08;
+  let dx = 0;
+  let dy = 0;
+
+  if (motion === "zoom-in") {
+    scale = 1.04 + 0.08 * progress;
+  } else if (motion === "zoom-out") {
+    scale = 1.12 - 0.08 * progress;
+  } else if (motion === "pan-up") {
+    scale = 1.1;
+    dy = -H * 0.06 * progress;
+  } else if (motion === "pan-right") {
+    scale = 1.1;
+    dx = W * 0.06 * progress;
+  } else if (motion === "pan-left") {
+    scale = 1.1;
+    dx = -W * 0.06 * progress;
+  }
+
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, -W / 2 + dx / scale, -H / 2 + dy / scale, W, H);
+  ctx.restore();
+}
 
 function VideoSlideshow({ data, id }: { data: string; id: number }) {
   const { urls, sceneDuration, orientation } = JSON.parse(data) as {
@@ -73,31 +113,54 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
   };
   const isPortrait = orientation === "portrait";
 
+  // Canvas logical size (CSS pixels — doubled internally for retina)
+  const CW = isPortrait ? 192 : 320;
+  const CH = isPortrait ? 320 : 180;
+
   const sceneMs = sceneDuration * 1000;
   const totalMs = urls.length * sceneMs;
-  const crossfadeMs = Math.min(900, sceneMs * 0.35);
+  const crossfadeMs = Math.min(700, sceneMs * 0.45);
 
-  // Stable KB animation assignments per scene
-  const kbAssign = useMemo(() =>
-    urls.map((_, i) => KB_ANIMS[i % KB_ANIMS.length]),
-    [urls.length]
-  );
-
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imgsRef = useRef<HTMLImageElement[]>([]);
+  const [loadedCount, setLoadedCount] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [loaded, setLoaded] = useState<Set<number>>(new Set());
-  // Display state — updated every RAF tick
-  const [elapsedMs, setElapsedMs] = useState(0);
   const [curIdx, setCurIdx] = useState(0);
-  const [nxtIdx, setNxtIdx] = useState<number | null>(null);
-  const [nxtOpacity, setNxtOpacity] = useState(0);
-  // Stable key per scene to reset CSS animation when scene re-enters
-  const [animKeys, setAnimKeys] = useState<number[]>(() => urls.map(() => 0));
-
+  const [elapsedMs, setElapsedMs] = useState(0);
   const elapsedRef = useRef(0);
   const lastTsRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const playingRef = useRef(false);
 
+  // Preload all images
+  useEffect(() => {
+    imgsRef.current = urls.map((url) => {
+      const img = new Image();
+      img.onload = () => setLoadedCount((c) => c + 1);
+      img.onerror = () => setLoadedCount((c) => c + 1);
+      img.src = url;
+      return img;
+    });
+  }, [urls]);
+
+  // Draw a static frame when paused
+  const drawStatic = useMemo(() => (idx: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const img = imgsRef.current[idx];
+    if (!img?.complete || !img.naturalWidth) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawSceneFrame(ctx, img, canvas.width, canvas.height, 0, MOTIONS[idx % MOTIONS.length], 1);
+  }, []);
+
+  // Draw static on pause or after load
+  useEffect(() => {
+    if (!playing) drawStatic(curIdx);
+  }, [curIdx, loadedCount, playing, drawStatic]);
+
+  // Animation loop
   useEffect(() => {
     playingRef.current = playing;
     if (!playing) {
@@ -106,30 +169,42 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
       return;
     }
 
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const W = canvas.width;
+    const H = canvas.height;
+
     const tick = (ts: number) => {
       if (!playingRef.current) return;
       if (lastTsRef.current === null) lastTsRef.current = ts;
-      const delta = Math.min(ts - lastTsRef.current, 100);
+      const delta = Math.min(ts - lastTsRef.current, 80);
       lastTsRef.current = ts;
 
       const next = Math.min(elapsedRef.current + delta, totalMs);
       elapsedRef.current = next;
 
-      const scene = Math.min(Math.floor(next / sceneMs), urls.length - 1);
-      const inScene = next - scene * sceneMs;
+      const sceneIdx = Math.min(Math.floor(next / sceneMs), urls.length - 1);
+      const inScene = next - sceneIdx * sceneMs;
       const remaining = sceneMs - inScene;
+      const inSceneProgress = inScene / sceneMs;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Draw current scene with motion
+      const curImg = imgsRef.current[sceneIdx];
+      drawSceneFrame(ctx, curImg, W, H, inSceneProgress, MOTIONS[sceneIdx % MOTIONS.length], 1);
+
+      // Blend next scene on top during crossfade
+      if (remaining <= crossfadeMs && sceneIdx < urls.length - 1) {
+        const xfAlpha = 1 - remaining / crossfadeMs;
+        const nextImg = imgsRef.current[sceneIdx + 1];
+        drawSceneFrame(ctx, nextImg, W, H, 0, MOTIONS[(sceneIdx + 1) % MOTIONS.length], xfAlpha);
+      }
 
       setElapsedMs(next);
-      setCurIdx(scene);
-
-      if (remaining <= crossfadeMs && scene < urls.length - 1) {
-        const progress = 1 - remaining / crossfadeMs;
-        setNxtIdx(scene + 1);
-        setNxtOpacity(progress);
-      } else {
-        setNxtIdx(null);
-        setNxtOpacity(0);
-      }
+      setCurIdx(sceneIdx);
 
       if (next < totalMs) {
         rafRef.current = requestAnimationFrame(tick);
@@ -144,22 +219,17 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
   }, [playing, sceneMs, totalMs, crossfadeMs, urls.length]);
 
   const goTo = (i: number) => {
+    setPlaying(false);
+    playingRef.current = false;
     elapsedRef.current = i * sceneMs;
     setElapsedMs(i * sceneMs);
     setCurIdx(i);
-    setNxtIdx(null);
-    setNxtOpacity(0);
-    // Bump anim key to restart Ken Burns
-    setAnimKeys(prev => prev.map((k, idx) => idx === i ? k + 1 : k));
+    setTimeout(() => drawStatic(i), 16);
   };
 
   const progressPct = (elapsedMs / totalMs) * 100;
-  const dispSec = elapsedMs / 1000;
-  const totSec = totalMs / 1000;
-  const allLoaded = loaded.size >= urls.length;
-
-  const fmt = (s: number) =>
-    `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const allLoaded = loadedCount >= urls.length;
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
   return (
     <div
@@ -169,81 +239,75 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
       )}
       data-testid={`video-slideshow-${id}`}
     >
-      {/* Viewer */}
-      <div className={cn("relative overflow-hidden bg-black", isPortrait ? "w-48 h-80" : "w-80 h-44")}>
-        {urls.map((url, i) => {
-          const isCur = i === curIdx;
-          const isNxt = i === nxtIdx;
-          const opacity = isCur ? 1 : (isNxt ? nxtOpacity : 0);
-          const kbAnim = kbAssign[i];
-          return (
-            <div
-              key={i}
-              className="absolute inset-0 w-full h-full"
-              style={{ opacity, zIndex: isCur ? 2 : isNxt ? 3 : 1 }}
-            >
-              <img
-                key={`${i}-${animKeys[i]}`}
-                src={url}
-                alt={`Scene ${i + 1}`}
-                className="absolute inset-0 w-full h-full object-cover"
-                style={
-                  isCur
-                    ? { animation: `${kbAnim} ${sceneDuration}s linear forwards`, willChange: "transform" }
-                    : { transform: "scale(1.0)" }
-                }
-                onLoad={() => setLoaded(prev => new Set([...prev, i]))}
-              />
-            </div>
-          );
-        })}
+      {/* Canvas viewport */}
+      <div className="relative" style={{ width: CW, height: CH }}>
+        <canvas
+          ref={canvasRef}
+          width={CW * 2}
+          height={CH * 2}
+          style={{ width: CW, height: CH, display: "block", background: "#000" }}
+        />
 
-        {/* Loading */}
+        {/* Loading overlay */}
         {!allLoaded && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 z-20">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/85 z-20">
             <div className="w-5 h-5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-mono text-cyan-400">RENDERING {loaded.size}/{urls.length}…</span>
+            <span className="text-xs font-mono text-cyan-400">
+              LOADING {loadedCount}/{urls.length}…
+            </span>
           </div>
         )}
 
-        {/* Badge */}
-        <div className="absolute top-2 right-2 z-10 bg-black/70 backdrop-blur-sm rounded px-2 py-0.5 text-[10px] font-mono text-cyan-300 tracking-widest">
-          {curIdx + 1}/{urls.length}
-        </div>
-
-        {/* First-play */}
+        {/* First-play overlay */}
         {!playing && allLoaded && elapsedMs === 0 && (
           <div className="absolute inset-0 flex items-center justify-center z-10">
             <button
               onClick={() => setPlaying(true)}
               className="w-14 h-14 rounded-full bg-black/60 backdrop-blur-sm border border-cyan-400/40 flex items-center justify-center hover:bg-black/80 transition-colors shadow-[0_0_20px_rgba(0,200,255,0.3)]"
+              data-testid={`button-video-play-${id}`}
             >
               <Play className="h-6 w-6 text-cyan-300 ml-1" />
             </button>
           </div>
         )}
+
+        {/* Scene badge */}
+        <div className="absolute top-2 right-2 z-10 bg-black/70 backdrop-blur-sm rounded px-2 py-0.5 text-[10px] font-mono text-cyan-300 tracking-widest pointer-events-none">
+          {curIdx + 1}/{urls.length}
+        </div>
       </div>
 
-      {/* Smooth progress bar */}
+      {/* Progress bar */}
       <div className="h-0.5 bg-white/10">
-        <div className="h-full bg-cyan-400 transition-none" style={{ width: `${progressPct}%` }} />
+        <div className="h-full bg-cyan-400" style={{ width: `${progressPct}%`, transition: "none" }} />
       </div>
 
       {/* Controls */}
       <div className="flex items-center gap-2 px-3 py-2 bg-black/95">
-        <button onClick={() => goTo(Math.max(0, curIdx - 1))} className="text-white/60 hover:text-white transition-colors" data-testid={`button-video-prev-${id}`}>
+        <button
+          onClick={() => goTo(Math.max(0, curIdx - 1))}
+          className="text-white/60 hover:text-white transition-colors"
+          data-testid={`button-video-prev-${id}`}
+        >
           <SkipBack className="h-4 w-4" />
         </button>
-        <button onClick={() => setPlaying(p => !p)} className="text-cyan-300 hover:text-cyan-100 transition-colors" data-testid={`button-video-play-${id}`}>
+        <button
+          onClick={() => setPlaying(p => !p)}
+          className="text-cyan-300 hover:text-cyan-100 transition-colors"
+          data-testid={`button-video-playpause-${id}`}
+        >
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
         </button>
-        <button onClick={() => goTo(Math.min(urls.length - 1, curIdx + 1))} className="text-white/60 hover:text-white transition-colors" data-testid={`button-video-next-${id}`}>
+        <button
+          onClick={() => goTo(Math.min(urls.length - 1, curIdx + 1))}
+          className="text-white/60 hover:text-white transition-colors"
+          data-testid={`button-video-next-${id}`}
+        >
           <SkipForward className="h-4 w-4" />
         </button>
 
-        {/* Scene dots */}
-        <div className="flex gap-1 ml-1">
-          {urls.map((_, i) => (
+        <div className="flex gap-1 ml-1 flex-wrap">
+          {urls.slice(0, 12).map((_, i) => (
             <button
               key={i}
               onClick={() => goTo(i)}
@@ -256,7 +320,7 @@ function VideoSlideshow({ data, id }: { data: string; id: number }) {
         </div>
 
         <span className="ml-auto text-[10px] font-mono text-white/40 tabular-nums tracking-wider">
-          {fmt(dispSec)} / {fmt(totSec)}
+          {fmt(elapsedMs / 1000)} / {fmt(totalMs / 1000)}
         </span>
       </div>
     </div>
