@@ -160,15 +160,8 @@ export async function registerRoutes(
           }
           if (!totalDuration) totalDuration = 15;
 
-          // Scene counts tuned for 24fps canvas renderer.
-          // 15s × 24fps = 360 rendered frames; 1 unique image per ~0.625s = 24 scenes for 15s.
-          const numScenes = totalDuration <= 2 ? 1
-            : totalDuration <= 5 ? 5
-            : totalDuration <= 10 ? 10
-            : totalDuration <= 15 ? 24
-            : totalDuration <= 20 ? 28
-            : totalDuration <= 40 ? 40
-            : 60;
+          // Minimum 5 unique scenes per second of video (e.g. 15s → 75 scenes).
+          const numScenes = Math.max(1, Math.round(totalDuration * 5));
           const sceneDuration = Math.round((totalDuration / numScenes) * 10) / 10;
 
           // Generate scene descriptions with sequential motion for video-like feel
@@ -189,7 +182,7 @@ Return ONLY a valid JSON array of exactly ${numScenes} strings, no commentary.`,
                   },
                   { role: "user", content: userText },
                 ],
-                max_tokens: numScenes * 80,
+                max_tokens: Math.min(16000, numScenes * 100),
               });
               const raw = sceneRes.choices[0].message.content?.trim() || "[]";
               const jsonStart = raw.indexOf("[");
