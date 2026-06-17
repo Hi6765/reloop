@@ -1,73 +1,52 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  /* Space - Light mode: clean deep-space console look */
-  --background: 222 30% 96%;
-  --foreground: 222 47% 8%;
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
+    --primary: 240 5.9% 10%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 240 4.8% 95.9%;
+    --secondary-foreground: 240 5.9% 10%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --ring: 240 5.9% 10%;
+    --radius: 0.5rem;
+  }
 
-  --card: 222 30% 99%;
-  --card-foreground: 222 47% 8%;
-  --popover: 222 30% 99%;
-  --popover-foreground: 222 47% 8%;
-
-  /* Cyan / electric blue primary */
-  --primary: 192 90% 38%;
-  --primary-foreground: 0 0% 100%;
-
-  --secondary: 222 20% 90%;
-  --secondary-foreground: 222 47% 12%;
-
-  --muted: 222 20% 90%;
-  --muted-foreground: 222 20% 42%;
-
-  --accent: 222 20% 88%;
-  --accent-foreground: 222 47% 12%;
-
-  --destructive: 0 84% 58%;
-  --destructive-foreground: 0 0% 98%;
-
-  --border: 222 20% 82%;
-  --input: 222 20% 82%;
-  --ring: 192 90% 38%;
-  --radius: 0.75rem;
-
-  --font-sans: 'Inter', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
-}
-
-.dark {
-  /* Deep Space */
-  --background: 222 47% 4%;
-  --foreground: 210 30% 94%;
-
-  --card: 222 47% 6%;
-  --card-foreground: 210 30% 94%;
-  --popover: 222 47% 6%;
-  --popover-foreground: 210 30% 94%;
-
-  /* Electric cyan/blue primary */
-  --primary: 192 100% 50%;
-  --primary-foreground: 222 47% 4%;
-
-  --secondary: 222 40% 12%;
-  --secondary-foreground: 210 30% 90%;
-
-  --muted: 222 40% 10%;
-  --muted-foreground: 220 20% 52%;
-
-  --accent: 222 40% 12%;
-  --accent-foreground: 210 30% 90%;
-
-  --destructive: 0 62% 42%;
-  --destructive-foreground: 0 0% 98%;
-
-  --border: 222 40% 14%;
-  --input: 222 40% 14%;
-  --ring: 192 100% 50%;
+  .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 240 5.9% 10%;
+    --secondary: 240 3.7% 15.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 240 4.9% 83.9%;
+  }
 }
 
 @layer base {
@@ -75,55 +54,6 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased selection:bg-primary/20 selection:text-primary;
+    @apply bg-background text-foreground;
   }
-
-  /* Scrollbar styling */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track {
-    @apply bg-transparent;
-  }
-  ::-webkit-scrollbar-thumb {
-    @apply bg-primary/25 rounded-full hover:bg-primary/50 transition-colors;
-  }
-}
-
-/* Ken Burns cinematic animations for video slideshow */
-@keyframes kb0 { from { transform: scale(1.0) translate(0%,0%); } to { transform: scale(1.08) translate(2.5%,1.2%); } }
-@keyframes kb1 { from { transform: scale(1.06) translate(-1.5%,-1%); } to { transform: scale(1.0) translate(1.5%,2%); } }
-@keyframes kb2 { from { transform: scale(1.0) translate(1%,0%); } to { transform: scale(1.09) translate(-2%,-1.5%); } }
-@keyframes kb3 { from { transform: scale(1.05) translate(0%,1.5%); } to { transform: scale(1.0) translate(-1.5%,-2%); } }
-@keyframes kb4 { from { transform: scale(1.0) translate(-2%,0%); } to { transform: scale(1.07) translate(1%,1.5%); } }
-
-/* Markdown Styles within Chat */
-.markdown-content p {
-  @apply mb-3 last:mb-0 leading-relaxed;
-}
-.markdown-content ul {
-  @apply list-disc pl-4 mb-3;
-}
-.markdown-content ol {
-  @apply list-decimal pl-4 mb-3;
-}
-.markdown-content code {
-  @apply font-mono text-xs bg-muted/50 px-1 py-0.5 rounded border border-border/50;
-}
-.markdown-content pre {
-  @apply font-mono text-xs bg-muted/50 p-3 rounded-lg border border-border/50 overflow-x-auto mb-3;
-}
-.markdown-content pre code {
-  @apply bg-transparent p-0 border-none;
-}
-
-/* Space nebula glow on dark */
-.dark .space-glow {
-  background: radial-gradient(ellipse at 30% 20%, hsla(265,80%,30%,0.18) 0%, transparent 60%),
-              radial-gradient(ellipse at 70% 80%, hsla(192,100%,40%,0.12) 0%, transparent 55%);
-}
-.space-glow {
-  background: radial-gradient(ellipse at 30% 20%, hsla(192,60%,70%,0.08) 0%, transparent 60%),
-              radial-gradient(ellipse at 70% 80%, hsla(265,60%,70%,0.06) 0%, transparent 55%);
 }
