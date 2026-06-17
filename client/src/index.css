@@ -4,56 +4,94 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 5.9% 10%;
+    --background: 230 20% 8%;
+    --foreground: 220 15% 95%;
+    --card: 230 18% 12%;
+    --card-foreground: 220 15% 95%;
+    --card-border: 230 15% 20%;
+    --popover: 230 18% 12%;
+    --popover-foreground: 220 15% 95%;
+    --popover-border: 230 15% 20%;
+    --primary: 252 100% 68%;
+    --primary-foreground: 0 0% 100%;
+    --primary-border: hsl(252 100% 58%);
+    --secondary: 230 15% 20%;
+    --secondary-foreground: 220 15% 90%;
+    --secondary-border: hsl(230 15% 28%);
+    --muted: 230 15% 16%;
+    --muted-foreground: 220 10% 55%;
+    --muted-border: hsl(230 15% 22%);
+    --accent: 252 80% 22%;
+    --accent-foreground: 252 100% 80%;
+    --accent-border: hsl(252 80% 30%);
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-border: hsl(0 72% 40%);
+    --border: 230 15% 20%;
+    --input: 230 15% 20%;
+    --ring: 252 100% 68%;
     --radius: 0.5rem;
-  }
+    --font-sans: 'Inter', system-ui, sans-serif;
+    --font-mono: 'Fira Code', monospace;
 
-  .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
+    --chart-1: 252 100% 68%;
+    --chart-2: 160 70% 50%;
+    --chart-3: 30 95% 60%;
+    --chart-4: 340 80% 60%;
+    --chart-5: 200 80% 55%;
+    --sidebar: 230 20% 6%;
+    --sidebar-foreground: 220 15% 90%;
+    --sidebar-border: 230 15% 16%;
+    --sidebar-ring: 252 100% 68%;
+    --sidebar-primary: 252 100% 68%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 230 15% 14%;
+    --sidebar-accent-foreground: 220 15% 90%;
   }
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
+  * { @apply border-border; }
   body {
     @apply bg-background text-foreground;
+    font-family: var(--font-sans);
   }
 }
+
+/* Game-specific colors */
+.game-red { background: #ef4444; }
+.game-blue { background: #3b82f6; }
+.game-green { background: #22c55e; }
+.game-yellow { background: #eab308; }
+.game-purple { background: #a855f7; }
+.game-orange { background: #f97316; }
+.game-pink { background: #ec4899; }
+.game-teal { background: #14b8a6; }
+
+/* UNO Card styles */
+.uno-card {
+  @apply rounded-lg flex items-center justify-center font-bold text-white shadow-md select-none cursor-pointer transition-transform;
+}
+.uno-card:hover { transform: translateY(-8px); }
+.uno-card.red { background: linear-gradient(135deg, #dc2626, #ef4444); }
+.uno-card.green { background: linear-gradient(135deg, #16a34a, #22c55e); }
+.uno-card.blue { background: linear-gradient(135deg, #1d4ed8, #3b82f6); }
+.uno-card.yellow { background: linear-gradient(135deg, #ca8a04, #eab308); color: #1a1a1a; }
+.uno-card.wild { background: linear-gradient(135deg, #7c3aed, #a855f7); }
+.uno-card.disabled { @apply opacity-40 cursor-not-allowed; }
+.uno-card.disabled:hover { transform: none; }
+
+/* Dice animation */
+@keyframes roll {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(90deg) scale(1.2); }
+  50% { transform: rotate(180deg) scale(1); }
+  75% { transform: rotate(270deg) scale(1.2); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+.dice-rolling { animation: roll 0.4s ease-in-out; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { @apply bg-muted rounded-full; }
