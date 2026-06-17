@@ -1,6 +1,8 @@
 import { createContext, useContext, useRef, useState, useEffect, useCallback, type ReactNode } from "react";
 import type { WsClientMessage, WsServerMessage, Room, AnyGameState } from "@shared/schema";
+import type { ChatMessage, FlyingEmojiItem } from "@/lib/chat";
 
+export type { ChatMessage, FlyingEmojiItem };
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
 interface GameSocketContextValue {
@@ -9,6 +11,8 @@ interface GameSocketContextValue {
   room: Room | null;
   gameState: AnyGameState | null;
   error: string | null;
+  chatMessages: ChatMessage[];
+  flyingEmojis: FlyingEmojiItem[];
   clearError: () => void;
   createRoom: (playerName: string, settings: any) => void;
   joinRoom: (playerName: string, code: string) => void;
@@ -18,6 +22,10 @@ interface GameSocketContextValue {
   startGame: () => void;
   gameAction: (action: any) => void;
   leaveRoom: () => void;
+  sendChat: (opts: { text?: string; reaction?: string; throwItem?: { emoji: string; targetId: string; targetName: string } }) => void;
+  assignTeam: (targetPlayerId: string, team: number) => void;
+  randomizeTeams: () => void;
+  dismissFlyingEmoji: (id: string) => void;
 }
 
 const GameSocketContext = createContext<GameSocketContextValue | null>(null);
@@ -25,11 +33,14 @@ const GameSocketContext = createContext<GameSocketContextValue | null>(null);
 export function GameSocketProvider({ children }: { children: ReactNode }) {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playerIdRef = useRef<string | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>("disconnected");
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [gameState, setGameState] = useState<AnyGameState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [flyingEmojis, setFlyingEmojis] = useState<FlyingEmojiItem[]>([]);
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) return;
@@ -45,8 +56,10 @@ export function GameSocketProvider({ children }: { children: ReactNode }) {
       try { msg = JSON.parse(e.data); } catch { return; }
 
       if (msg.type === "ROOM_JOINED") {
+        playerIdRef.current = msg.playerId;
         setPlayerId(msg.playerId);
         setRoom(msg.room);
+        setChatMessages([]);
         setError(null);
       } else if (msg.type === "ROOM_UPDATE") {
         setRoom({ ...msg.room });
@@ -58,19 +71,40 @@ export function GameSocketProvider({ children }: { children: ReactNode }) {
         setRoom(null);
         setGameState(null);
         setPlayerId(null);
+        playerIdRef.current = null;
+      } else if (msg.type === "CHAT_MSG") {
+        const chatMsg: ChatMessage = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2)}`,
+          fromId: msg.fromId,
+          fromName: msg.fromName,
+          fromColor: msg.fromColor,
+          text: msg.text,
+          reaction: msg.reaction,
+          throwItem: msg.throwItem,
+          timestamp: Date.now(),
+        };
+        setChatMessages(prev => [...prev.slice(-99), chatMsg]);
+        if (msg.throwItem) {
+          const isTarget = msg.throwItem.targetId === playerIdRef.current;
+          const fe: FlyingEmojiItem = {
+            id: `fly_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+            emoji: msg.throwItem.emoji,
+            fromName: msg.fromName,
+            targetName: msg.throwItem.targetName,
+            isTarget,
+          };
+          setFlyingEmojis(prev => [...prev, fe]);
+        }
       }
     };
 
     ws.onclose = () => {
       setStatus("disconnected");
       wsRef.current = null;
-      // Auto-reconnect after 2s
       reconnectRef.current = setTimeout(connect, 2000);
     };
 
-    ws.onerror = () => {
-      ws.close();
-    };
+    ws.onerror = () => { ws.close(); };
   }, []);
 
   useEffect(() => {
@@ -95,6 +129,8 @@ export function GameSocketProvider({ children }: { children: ReactNode }) {
     room,
     gameState,
     error,
+    chatMessages,
+    flyingEmojis,
     clearError: () => setError(null),
     createRoom: (playerName, settings) => send({ type: "CREATE_ROOM", playerName, settings }),
     joinRoom: (playerName, code) => send({ type: "JOIN_ROOM", playerName, code }),
@@ -108,7 +144,13 @@ export function GameSocketProvider({ children }: { children: ReactNode }) {
       setRoom(null);
       setGameState(null);
       setPlayerId(null);
+      playerIdRef.current = null;
+      setChatMessages([]);
     },
+    sendChat: (opts) => send({ type: "CHAT", ...opts }),
+    assignTeam: (targetPlayerId, team) => send({ type: "ASSIGN_TEAM", targetPlayerId, team }),
+    randomizeTeams: () => send({ type: "RANDOMIZE_TEAMS" }),
+    dismissFlyingEmoji: (id) => setFlyingEmojis(prev => prev.filter(fe => fe.id !== id)),
   };
 
   return (

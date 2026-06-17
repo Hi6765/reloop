@@ -7,6 +7,7 @@ import SnakesLadders from "@/games/SnakesLadders";
 import LudoGame from "@/games/Ludo";
 import UnoGame from "@/games/Uno";
 import SequenceGame from "@/games/Sequence";
+import ChatPanel from "@/components/ChatPanel";
 import { ArrowLeft } from "lucide-react";
 
 export default function Game() {
@@ -82,6 +83,15 @@ export default function Game() {
           <SequenceGame state={gameState as any} playerId={playerId!} onAction={socket.gameAction} players={room.players} />
         )}
       </div>
+
+      <ChatPanel
+        messages={socket.chatMessages}
+        playerId={playerId!}
+        players={room.players}
+        onSend={socket.sendChat}
+        flyingEmojis={socket.flyingEmojis}
+        onFlyingDone={socket.dismissFlyingEmoji}
+      />
     </div>
   );
 }

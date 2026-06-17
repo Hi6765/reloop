@@ -158,6 +158,27 @@ export function setupWebSocket(server: Server) {
         return;
       }
 
+      if (msg.type === 'CHAT') {
+        const room = RM.getRoom(roomCode);
+        if (!room) return;
+        const sender = room.players.find(p => p.id === playerId);
+        if (!sender) return;
+        broadcast(room, { type: 'CHAT_MSG', fromId: playerId, fromName: sender.name, fromColor: sender.color, text: msg.text, reaction: msg.reaction, throwItem: msg.throwItem });
+        return;
+      }
+
+      if (msg.type === 'ASSIGN_TEAM') {
+        const room = RM.assignTeam(roomCode, playerId, msg.targetPlayerId, msg.team);
+        if (room) broadcastRoomUpdate(room);
+        return;
+      }
+
+      if (msg.type === 'RANDOMIZE_TEAMS') {
+        const room = RM.randomizeTeams(roomCode, playerId);
+        if (room) broadcastRoomUpdate(room);
+        return;
+      }
+
       if (msg.type === 'LEAVE_ROOM') {
         const { room } = RM.leaveRoom(playerId);
         if (room) broadcastRoomUpdate(room);

@@ -320,3 +320,29 @@ export function runBotTurns(
     }
   }, 1000);
 }
+
+export function assignTeam(code: string, hostId: string, targetId: string, team: number): Room | null {
+  const data = rooms.get(code);
+  if (!data) return null;
+  const { room } = data;
+  if (room.hostId !== hostId) return null;
+  const player = room.players.find(p => p.id === targetId);
+  if (!player) return null;
+  player.team = team;
+  return room;
+}
+
+export function randomizeTeams(code: string, hostId: string): Room | null {
+  const data = rooms.get(code);
+  if (!data) return null;
+  const { room } = data;
+  if (room.hostId !== hostId) return null;
+  const numTeams = room.settings.numTeams || 2;
+  const order = [...Array(room.players.length).keys()];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  order.forEach((pi, slot) => { room.players[pi].team = slot % numTeams; });
+  return room;
+}

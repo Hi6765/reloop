@@ -171,7 +171,10 @@ export type WsClientMessage =
   | { type: 'REMOVE_PLAYER'; playerId: string }
   | { type: 'START_GAME' }
   | { type: 'GAME_ACTION'; action: GameAction }
-  | { type: 'LEAVE_ROOM' };
+  | { type: 'LEAVE_ROOM' }
+  | { type: 'CHAT'; text?: string; reaction?: string; throwItem?: { emoji: string; targetId: string; targetName: string } }
+  | { type: 'ASSIGN_TEAM'; targetPlayerId: string; team: number }
+  | { type: 'RANDOMIZE_TEAMS' };
 
 export type WsServerMessage =
   | { type: 'CONNECTED'; playerId: string }
@@ -179,7 +182,8 @@ export type WsServerMessage =
   | { type: 'ROOM_UPDATE'; room: Room }
   | { type: 'GAME_UPDATE'; state: AnyGameState }
   | { type: 'ERROR'; message: string }
-  | { type: 'KICKED' };
+  | { type: 'KICKED' }
+  | { type: 'CHAT_MSG'; fromId: string; fromName: string; fromColor: string; text?: string; reaction?: string; throwItem?: { emoji: string; targetId: string; targetName: string } };
 
 // ─── Game Actions ─────────────────────────────────────────────────────────────
 export type GameAction =

@@ -95,3 +95,10 @@
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { @apply bg-muted rounded-full; }
+
+@keyframes flyEmoji {
+  0%   { transform: scale(0) rotate(-30deg); opacity: 0; }
+  20%  { transform: scale(2.5) rotate(10deg); opacity: 1; }
+  60%  { transform: scale(2) rotate(-8deg) translateY(-10px); opacity: 1; }
+  100% { transform: scale(0.3) rotate(20deg) translateY(-80px); opacity: 0; }
+}
