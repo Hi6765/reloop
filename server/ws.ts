@@ -52,7 +52,17 @@ function buildPersonalState(state: AnyGameState, playerId: string): AnyGameState
 }
 
 export function setupWebSocket(server: Server) {
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ noServer: true });
+
+  // Only handle upgrades for our /ws path — let Vite's /vite-hmr pass through
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
+    if (url.pathname === '/ws') {
+      wss.handleUpgrade(req, socket as any, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+    }
+  });
 
   wss.on('connection', (ws: WebSocket) => {
     let playerId: string | null = null;
