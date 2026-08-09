@@ -11,6 +11,7 @@ import {
   Clock3,
   Eye,
   EyeOff,
+  ExternalLink,
   Gauge,
   LayoutDashboard,
   LineChart,
@@ -203,7 +204,7 @@ function App() {
       </main>
       {notice && <div className="toast"><Check size={16} />{notice}</div>}
       {showAdd && <AddModal search={search} setSearch={setSearch} results={filteredSearch} onClose={() => { setShowAdd(false); setSearch(""); }} onAdd={addStock} />}
-      {showConnect && <ConnectModal connected={connected} onClose={() => setShowConnect(false)} onConnect={() => { setConnected(true); setShowConnect(false); showNotice("Connection request saved — API authorization still required"); }} />}
+      {showConnect && <ConnectModal connected={connected} onClose={() => setShowConnect(false)} onConnect={() => { setShowConnect(false); showNotice("Motilal Oswal opened in a new tab. SignalNest is not connected."); }} />}
     </div>
   );
 }
@@ -285,7 +286,7 @@ function AddModal({ search, setSearch, results, onClose, onAdd }: { search: stri
 }
 
 function ConnectModal({ connected, onClose, onConnect }: { connected: boolean; onClose: () => void; onConnect: () => void }) {
-  return <div className="modal-backdrop" onMouseDown={onClose}><div className="modal connect-modal" onMouseDown={(event) => event.stopPropagation()}><button className="icon-button modal-close" onClick={onClose}><X size={18} /></button><div className="connect-illustration"><div className="connection-logo">MO</div><div className="connect-line"><span /><span /><span /></div><div className="signal-logo"><span /></div></div><span className="section-kicker">BROKER CONNECTION</span><h2>Connect Motilal Oswal</h2><p className="connect-lead">Bring your holdings into SignalNest through a secure, read-only authorization.</p><div className="connect-steps"><div><b>1</b><span>Get official API access from Motilal Oswal</span></div><div><b>2</b><span>Authorize read-only market and portfolio data</span></div><div><b>3</b><span>SignalNest monitors; you stay in control</span></div></div><div className="connect-warning"><LockKeyhole size={15} /><span>Never enter your Motilal Oswal password, PIN, or OTP in this app.</span></div><button className="button button-primary full-button" onClick={onConnect}>{connected ? "Save connection status" : "I have API access"} <ChevronRight size={16} /></button><button className="modal-link" onClick={onClose}>I’ll do this later</button></div></div>;
+  return <div className="modal-backdrop" onMouseDown={onClose}><div className="modal connect-modal" onMouseDown={(event) => event.stopPropagation()}><button className="icon-button modal-close" onClick={onClose}><X size={18} /></button><div className="connect-illustration"><div className="connection-logo">MO</div><div className="connect-line"><span /><span /><span /></div><div className="signal-logo"><span /></div></div><span className="section-kicker">BROKER CONNECTION</span><h2>Open Motilal Oswal</h2><p className="connect-lead">Log in on the official Motilal Oswal website. SignalNest will not see or store your brokerage credentials.</p><div className="connect-steps"><div><b>1</b><span>Open the official Motilal Oswal login in a new tab</span></div><div><b>2</b><span>Use your normal password, PIN, and OTP only there</span></div><div><b>3</b><span>Return here when you are ready to connect an approved read-only API</span></div></div><div className="connect-warning"><LockKeyhole size={15} /><span>Never enter your Motilal Oswal password, PIN, or OTP in SignalNest.</span></div><a className="button button-primary full-button official-login-link" href="https://www.motilaloswal.com" target="_blank" rel="noreferrer" onClick={onConnect}>Open official Motilal Oswal site <ExternalLink size={16} /></a><button className="modal-link" onClick={onClose}>I’ll do this later</button></div></div>;
 }
 
 export default App;
