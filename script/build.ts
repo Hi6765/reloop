@@ -2,10 +2,10 @@ import { build as esbuild } from "esbuild";
 import { execSync } from "node:child_process";
 import path from "node:path";
 
-console.log("Building SignalNest client...");
+console.log("Building ReLoop client...");
 execSync("vite build", { stdio: "inherit" });
 
-console.log("Building SignalNest server...");
+console.log("Building ReLoop server...");
 await esbuild({
   entryPoints: ["server/index.ts"],
   bundle: true,

@@ -1,0 +1,1 @@
+- [ReLoop scope and accuracy](reloop-scope.md) — photo-based e-waste identification and recycling guidance only; accuracy claims require measured validation.
