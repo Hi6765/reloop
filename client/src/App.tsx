@@ -20,7 +20,8 @@ import {
   Recycle,
   ScanSearch,
 } from "lucide-react";
-import { analyzeWasteImage, type WasteAnalysis } from "./lib/api";
+import type { WasteAnalysis } from "./lib/api";
+import { analyzeWasteImage } from "./lib/wasteVision";
 
 const MAX_FILE_SIZE = 6 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -33,7 +34,7 @@ function formatBytes(bytes: number) {
 
 function statusLabel(status: WasteAnalysis["status"]) {
   switch (status) {
-    case "recyclable": return "Likely recyclable";
+    case "recyclable": return "Check local acceptance";
     case "special-handling": return "Special handling";
     case "reuse-first": return "Consider reuse first";
     case "not-e-waste": return "Not e-waste";
@@ -172,7 +173,7 @@ function App() {
               <h2>Start with a photo</h2>
               <span className="panel-index">01</span>
             </div>
-            <p className="panel-intro">One clear image is usually enough. Include the whole item and any visible labels.</p>
+            <p className="panel-intro">Include the whole item and visible labels. The general model may recognize common devices, but cannot verify recyclability.</p>
 
             <div
               className={`dropzone ${file ? "has-image" : ""} ${dragging ? "dragging" : ""}`}
@@ -219,7 +220,7 @@ function App() {
 
             <div className="privacy-note">
               <LockKeyhole size={16} />
-              <span><strong>Your photo is sent to an AI service for analysis.</strong> ReLoop does not store uploaded images. The service provider may have its own data-retention practices.</span>
+              <span><strong>Your photo stays in this browser.</strong> The model runs on your device and ReLoop does not upload or store the image. Model files load from Hugging Face on first use.</span>
             </div>
 
             <div className="action-row">
@@ -232,7 +233,7 @@ function App() {
                 </button>
               )}
             </div>
-            <p className="submit-hint">{loading ? "This can take a few moments." : "No account needed. Advice only — no collections or pickups."}</p>
+            <p className="submit-hint">{loading ? "First use may take longer while model files load." : "No account needed. Advice only — no collections or pickups."}</p>
           </div>
 
           <div className="result-panel" aria-live="polite" aria-busy={loading}>
@@ -250,7 +251,7 @@ function App() {
           </article>
           <article className="info-card">
             <span className="info-icon"><CircleHelp size={17} /></span>
-            <div><h3>AI can get it wrong</h3><p>This is image-based guidance, not a validated 95%-accuracy system. Never rely on a photo alone for hazardous-material decisions.</p></div>
+            <div><h3>AI can get it wrong</h3><p>The general object model is not trained to verify e-waste or recyclability. Its score is not measured accuracy, and no 95% claim has been validated.</p></div>
           </article>
         </section>
 
@@ -302,8 +303,8 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
 }
 
 function AnalysisResult({ analysis, needsCaution }: { analysis: WasteAnalysis; needsCaution: boolean }) {
-  const confidenceLabel = analysis.confidence === "high" ? "Higher confidence"
-    : analysis.confidence === "medium" ? "Medium confidence" : "Low confidence";
+  const confidenceLabel = analysis.confidence === "high" ? "Strong object match"
+    : analysis.confidence === "medium" ? "Possible object match" : "Weak object match";
   const statusClass = analysis.status.replaceAll(" ", "-");
 
   return (
