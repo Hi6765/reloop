@@ -44,3 +44,8 @@ waitForPort = 5000
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
+
+[userenv]
+
+[userenv.shared]
+xAI = "grok_b7064e34a4a761eeaf75077164ea8343_e716dc50b96a7739985daaa097b0f51b1c9e99a538b2c36638669e1c1572810b"

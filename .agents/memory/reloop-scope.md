@@ -5,7 +5,7 @@ description: Product boundary and accuracy-claim requirement for the e-waste ima
 
 ReLoop identifies e-waste from user-provided photos and explains possible recycling or safe-disposal routes. It does not physically handle waste, dismantle items, collect them, or arrange pickup.
 
-The user chose xAI for online image analysis. Use the server-side Replit connector so credentials never reach the browser. Uploaded photos are sent to xAI and are not persisted by ReLoop; provider retention and usage charges may apply.
+The user chose xAI for online image analysis. Uploaded photos are sent to xAI and are not persisted by ReLoop; provider retention and usage charges may apply.
 
 **Why:** The user clarified that ReLoop identifies e-waste and explains recycling options without physically handling waste, and later asked to connect xAI for image detection.
 

@@ -45,6 +45,26 @@ type XaiModel = {
 let cachedModelId = "";
 let modelCacheExpiresAt = 0;
 
+type XaiRequestOptions = {
+  method: "GET" | "POST";
+  headers?: Record<string, string>;
+  body?: string;
+};
+
+async function requestXai(path: string, options: XaiRequestOptions): Promise<Response> {
+  const apiKey = process.env["xAI"]?.trim();
+  if (apiKey) {
+    return fetch(`https://api.x.ai${path}`, {
+      ...options,
+      headers: {
+        ...options.headers,
+        Authorization: `Bearer ${apiKey}`,
+      },
+    });
+  }
+  return connectors.proxy("xai", path, options);
+}
+
 function parseImageDataUrl(imageDataUrl: string): { dataUrl: string; mimeType: "image/jpeg" | "image/png" } {
   if (imageDataUrl.length > 9 * 1024 * 1024) {
     throw new ImageInputError("That image is too large. Choose one under 6 MB.");
@@ -76,7 +96,7 @@ async function parseProviderError(response: Response): Promise<never> {
     || /incorrect api key|invalid api key|unauthenticated:no-credentials/i.test(body)
   ) {
     throw new XaiAnalysisError(
-      "xAI rejected the connected API key. Update the xAI key in Replit Integrations, then try again.",
+      "xAI rejected its API key. Check the xAI secret or connected integration in Replit, then try again.",
       503,
     );
   }
@@ -91,7 +111,7 @@ async function getVisionModel(): Promise<string> {
 
   let response: Response;
   try {
-    response = await connectors.proxy("xai", "/v1/language-models", { method: "GET" });
+    response = await requestXai("/v1/language-models", { method: "GET" });
   } catch {
     throw new XaiAnalysisError("Could not reach the xAI connection. Check it in Replit Integrations.", 503);
   }
@@ -189,7 +209,7 @@ export async function analyzeWasteImage(imageDataUrl: string): Promise<WasteAnal
 
   let response: Response;
   try {
-    response = await connectors.proxy("xai", "/v1/chat/completions", {
+    response = await requestXai("/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
